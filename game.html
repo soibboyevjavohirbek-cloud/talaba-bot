@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Cyber Arena — Shaxmat va Shashka</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg-grad: radial-gradient(circle at 20% 15%, #16213e 0%, #090d16 55%, #03050a 100%);
+    --card-bg: rgba(15, 23, 42, 0.78);
+    --card-border: rgba(56, 189, 248, 0.35);
+    --board-frame: #00f5d4;
+    --board-glow: 0 0 28px rgba(0, 245, 212, 0.35);
+    --cell-light: rgba(56, 189, 248, 0.16);
+    --cell-dark: rgba(10, 16, 32, 0.88);
+    --p1-color: #00f5d4;
+    --p1-glow: drop-shadow(0 0 6px rgba(0, 245, 212, 0.85));
+    --p2-color: #ff6b35;
+    --p2-glow: drop-shadow(0 0 6px rgba(255, 107, 53, 0.85));
+    --accent: #38bdf8;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+  }
+
+  body.theme-emerald {
+    --bg-grad: radial-gradient(circle at 50% 0%, #064e3b 0%, #022c22 55%, #011611 100%);
+    --card-bg: rgba(6, 78, 59, 0.65);
+    --card-border: rgba(251, 191, 36, 0.45);
+    --board-frame: #fbbf24;
+    --board-glow: 0 0 28px rgba(251, 191, 36, 0.32);
+    --cell-light: rgba(251, 191, 36, 0.2);
+    --cell-dark: rgba(2, 44, 34, 0.92);
+    --p1-color: #fef08a;
+    --p1-glow: drop-shadow(0 0 5px rgba(250, 204, 21, 0.75));
+    --p2-color: #34d399;
+    --p2-glow: drop-shadow(0 0 5px rgba(52, 211, 153, 0.75));
+    --accent: #fbbf24;
+  }
+
+  body.theme-volcano {
+    --bg-grad: radial-gradient(circle at 50% 20%, #450a0a 0%, #1c0a14 55%, #09050d 100%);
+    --card-bg: rgba(30, 14, 24, 0.8);
+    --card-border: rgba(244, 63, 94, 0.4);
+    --board-frame: #f43f5e;
+    --board-glow: 0 0 28px rgba(244, 63, 94, 0.35);
+    --cell-light: rgba(125, 211, 252, 0.22);
+    --cell-dark: rgba(45, 12, 22, 0.9);
+    --p1-color: #7dd3fc;
+    --p1-glow: drop-shadow(0 0 6px rgba(125, 211, 252, 0.85));
+    --p2-color: #fb7185;
+    --p2-glow: drop-shadow(0 0 6px rgba(251, 113, 133, 0.85));
+    --accent: #fb7185;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg-grad);
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 10px 10px 24px;
+    overflow-x: hidden;
+  }
+
+  .top-bar {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+
+  .theme-pills {
+    display: flex;
+    gap: 5px;
+    background: var(--card-bg);
+    padding: 4px;
+    border-radius: 999px;
+    border: 1px solid var(--card-border);
+  }
+  .theme-btn {
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .theme-btn.active {
+    background: var(--accent);
+    color: #030712;
+  }
+
+  .icon-btn {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    color: var(--text-main);
+    border-radius: 10px;
+    padding: 5px 10px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .player-card {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 14px;
+    padding: 8px 12px;
+    margin: 5px 0;
+    backdrop-filter: blur(8px);
+    transition: border-color 0.25s, box-shadow 0.25s;
+  }
+  .player-card.active-turn {
+    border-color: var(--board-frame);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+  }
+
+  .player-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .player-name {
+    font-weight: 700;
+    font-size: 14px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot-p1 { color: var(--p1-color); }
+  .dot-p2 { color: var(--p2-color); }
+  .player-sub {
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .clock {
+    font-family: "SF Mono", "Roboto Mono", monospace;
+    font-size: 18px;
+    font-weight: 800;
+    padding: 5px 11px;
+    border-radius: 10px;
+    background: rgba(2, 6, 23, 0.65);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    letter-spacing: 0.5px;
+  }
+  .clock.low-time {
+    color: #f87171;
+    border-color: #ef4444;
+    animation: pulseRed 1s infinite;
+  }
+  @keyframes pulseRed {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.55; }
+  }
+
+  .status-banner {
+    width: 100%;
+    max-width: 420px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: 10px;
+    background: rgba(15, 23, 42, 0.6);
+    border: 1px dashed var(--card-border);
+    margin: 4px 0 8px;
+    color: var(--accent);
+  }
+
+  .board-wrap {
+    position: relative;
+    width: min(92vw, 410px);
+    height: min(92vw, 410px);
+    padding: 6px;
+    border-radius: 16px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.12), rgba(255,255,255,0.02));
+    border: 2px solid var(--board-frame);
+    box-shadow: var(--board-glow);
+  }
+
+  .board {
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    grid-template-rows: repeat(8, 1fr);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+  }
+  .cell.light { background: var(--cell-light); }
+  .cell.dark { background: var(--cell-dark); }
+
+  .cell.last-move::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: rgba(250, 204, 21, 0.24);
+    pointer-events: none;
+  }
+  .cell.selected {
+    background: rgba(56, 189, 248, 0.42) !important;
+    box-shadow: inset 0 0 12px var(--board-frame);
+  }
+  .cell.king-check {
+    background: radial-gradient(circle, rgba(239,68,68,0.85) 0%, rgba(185,28,28,0.45) 100%) !important;
+  }
+
+  .move-dot {
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: var(--board-frame);
+    box-shadow: 0 0 10px var(--board-frame);
+    opacity: 0.85;
+    pointer-events: none;
+  }
+  .capture-ring {
+    position: absolute;
+    inset: 6%;
+    border-radius: 50%;
+    border: 3px solid #f43f5e;
+    box-shadow: 0 0 10px rgba(244, 63, 94, 0.8);
+    pointer-events: none;
+  }
+
+  .piece-svg {
+    width: 80%;
+    height: 80%;
+    transition: transform 0.14s ease;
+    pointer-events: none;
+  }
+  .cell:active .piece-svg { transform: scale(1.1); }
+  .p1-piece { color: var(--p1-color); filter: var(--p1-glow); }
+  .p2-piece { color: var(--p2-color); filter: var(--p2-glow); }
+
+  .controls {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .ctrl-btn {
+    flex: 1;
+    padding: 10px 8px;
+    border-radius: 12px;
+    border: 1px solid var(--card-border);
+    background: var(--card-bg);
+    color: var(--text-main);
+    font-weight: 600;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  .ctrl-btn.danger {
+    border-color: rgba(244, 63, 94, 0.5);
+    color: #fda4af;
+  }
+  .ctrl-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .draw-banner {
+    width: 100%;
+    max-width: 420px;
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(234, 179, 8, 0.16);
+    border: 1px solid #eab308;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .draw-banner.show { display: flex; }
+  .draw-actions { display: flex; gap: 6px; }
+  .mini-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-weight: 700;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .mini-btn.yes { background: #22c55e; color: #052e16; }
+  .mini-btn.no { background: #ef4444; color: #fff; }
+
+  /* Modal (Promotion & Game Over) */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.84);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 50;
+    padding: 16px;
+  }
+  .modal-backdrop.show { display: flex; }
+  .modal-box {
+    width: 100%;
+    max-width: 340px;
+    background: #0f172a;
+    border: 2px solid var(--board-frame);
+    box-shadow: var(--board-glow);
+    border-radius: 18px;
+    padding: 20px;
+    text-align: center;
+  }
+  .modal-title {
+    font-size: 20px;
+    font-weight: 800;
+    margin-bottom: 8px;
+  }
+  .modal-sub {
+    font-size: 14px;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+    line-height: 1.45;
+  }
+  .promo-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+  .promo-choice {
+    background: rgba(30, 41, 59, 0.9);
+    border: 1px solid var(--card-border);
+    border-radius: 12px;
+    padding: 10px 4px;
+    cursor: pointer;
+    color: var(--text-main);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 12px;
+    background: var(--board-frame);
+    color: #020617;
+    font-weight: 800;
+    font-size: 15px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="theme-pills">
+    <button class="theme-btn active" data-theme="cyber" onclick="setTheme('cyber')">🌌 Kiber</button>
+    <button class="theme-btn" data-theme="emerald" onclick="setTheme('emerald')">🐉 Zumrad</button>
+    <button class="theme-btn" data-theme="volcano" onclick="setTheme('volcano')">🌋 Vulkan</button>
+  </div>
+  <button class="icon-btn" id="sound-btn" onclick="toggleSound()">🔊</button>
+</div>
+
+<div class="player-card" id="top-card">
+  <div class="player-info">
+    <div class="player-name" id="top-name">Raqib yuklanmoqda...</div>
+    <div class="player-sub" id="top-sub">—</div>
+  </div>
+  <div class="clock" id="top-clock">05:00</div>
+</div>
+
+<div class="status-banner" id="status-banner">Serverga ulanmoqda...</div>
+
+<div class="board-wrap">
+  <div class="board" id="board"></div>
+</div>
+
+<div class="player-card" id="bottom-card">
+  <div class="player-info">
+    <div class="player-name" id="bottom-name">Siz yuklanmoqda...</div>
+    <div class="player-sub" id="bottom-sub">—</div>
+  </div>
+  <div class="clock" id="bottom-clock">05:00</div>
+</div>
+
+<div class="draw-banner" id="draw-banner">
+  <span>🤝 Raqib durrang taklif qildi!</span>
+  <div class="draw-actions">
+    <button class="mini-btn yes" onclick="sendAction('accept_draw')">Qabul</button>
+    <button class="mini-btn no" onclick="sendAction('decline_draw')">Rad</button>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="ctrl-btn" id="btn-draw" onclick="offerDraw()">🤝 Durrang</button>
+  <button class="ctrl-btn danger" id="btn-resign" onclick="confirmResign()">🏳️ Taslim bo'lish</button>
+</div>
+
+<!-- Promotion Modal -->
+<div class="modal-backdrop" id="promo-modal">
+  <div class="modal-box">
+    <div class="modal-title">✨ Piyoda almashinuvi</div>
+    <div class="modal-sub">Qaysi donachaga aylantirasiz?</div>
+    <div class="promo-grid" id="promo-grid"></div>
+  </div>
+</div>
+
+<!-- Game Over Modal -->
+<div class="modal-backdrop" id="gameover-modal">
+  <div class="modal-box">
+    <div class="modal-title" id="go-title">O'yin tugadi</div>
+    <div class="modal-sub" id="go-sub">Natija hisoblanmoqda...</div>
+    <button class="primary-btn" onclick="closeWebApp()">Botga qaytish</button>
+  </div>
+</div>
+
+<script>
+const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
+
+const params = new URLSearchParams(window.location.search);
+const MATCH_ID = params.get("match");
+const MY_UID = Number(params.get("uid") || (tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.id : 0));
+
+let matchData = null;
+let mySide = 0; // 1 = P1, 2 = P2, 0 = tomoshabin
+let selected = null; // [r, c]
+let legalTargets = []; // [{to:[r,c], capture:bool, promo:bool, meta:...}]
+let pendingPromoMove = null;
+let soundEnabled = true;
+let lastKnownMoveCount = -1;
+let audioCtx = null;
+
+// --- Theme handling ---
+function setTheme(name) {
+  document.body.classList.remove("theme-emerald", "theme-volcano");
+  if (name === "emerald") document.body.classList.add("theme-emerald");
+  if (name === "volcano") document.body.classList.add("theme-volcano");
+  document.querySelectorAll(".theme-btn").forEach(b => {
+    b.classList.toggle("active", b.dataset.theme === name);
+  });
+  try { localStorage.setItem("arena_theme", name); } catch (e) {}
+}
+try {
+  const savedTheme = localStorage.getItem("arena_theme");
+  if (savedTheme) setTheme(savedTheme);
+} catch (e) {}
+
+// --- Synthesized Sound Effects ---
+function playTone(freq, type = "sine", dur = 0.09) {
+  if (!soundEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  document.getElementById("sound-btn").textContent = soundEnabled ? "🔊" : "🔇";
+}
+
+// --- Custom Unusual SVG Pieces ---
+function renderPieceSVG(code, gameType) {
+  if (!code) return "";
+  if (gameType === "checkers") {
+    const isP1 = code.startsWith("1");
+    const isKing = code.endsWith("K");
+    const cls = isP1 ? "p1-piece" : "p2-piece";
+    return `
+      <svg class="piece-svg ${cls}" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="24" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="3.5"/>
+        <circle cx="32" cy="32" r="16" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/>
+        ${isKing
+          ? `<path d="M20 38 L22 25 L28 31 L32 22 L36 31 L42 25 L44 38 Z" fill="currentColor"/>`
+          : `<polygon points="32,20 42,32 32,44 22,32" fill="currentColor" fill-opacity="0.85"/>`
+        }
+      </svg>`;
+  }
+
+  // Chess custom geometric neon/royal SVG silhouettes
+  const isP1 = code === code.toUpperCase();
+  const cls = isP1 ? "p1-piece" : "p2-piece";
+  const t = code.toUpperCase();
+  const shapes = {
+    P: `<circle cx="32" cy="20" r="8" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="3"/>
+        <path d="M21 48 L25 31 L39 31 L43 48 Z" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <line x1="17" y1="51" x2="47" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`,
+    R: `<path d="M18 16 H24 V22 H29 V16 H35 V22 H40 V16 H46 V26 L41 30 L43 47 H21 L23 30 L18 26 Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <line x1="16" y1="51" x2="48" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`,
+    N: `<path d="M21 48 L23 33 L18 27 L25 16 L36 15 L44 24 L40 33 L44 48 Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="29" cy="22" r="2.2" fill="currentColor"/>
+        <line x1="16" y1="51" x2="48" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`,
+    B: `<path d="M32 12 L41 25 L37 35 L42 48 H22 L27 35 L23 25 Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <line x1="28" y1="24" x2="36" y2="24" stroke="currentColor" stroke-width="2.5"/>
+        <line x1="32" y1="20" x2="32" y2="28" stroke="currentColor" stroke-width="2.5"/>
+        <line x1="16" y1="51" x2="48" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`,
+    Q: `<path d="M15 21 L22 36 L26 17 L32 34 L38 17 L42 36 L49 21 L44 48 H20 Z" fill="currentColor" fill-opacity="0.34" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <circle cx="32" cy="12" r="2.5" fill="currentColor"/>
+        <line x1="16" y1="51" x2="48" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`,
+    K: `<line x1="32" y1="9" x2="32" y2="19" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+        <line x1="27" y1="14" x2="37" y2="14" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+        <path d="M20 24 C20 18, 44 18, 44 24 L41 48 H23 Z" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>
+        <line x1="16" y1="51" x2="48" y2="51" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/>`
+  };
+  return `<svg class="piece-svg ${cls}" viewBox="0 0 64 64">${shapes[t] || ""}</svg>`;
+}
+
+// ======================================================================
+// CHESS ENGINE (TO'LIQ QOIDALAR)
+// ======================================================================
+function cloneCells(cells) {
+  return cells.map(row => row.slice());
+}
+function chessOwner(p) {
+  if (!p) return 0;
+  return p === p.toUpperCase() ? 1 : 2;
+}
+function inBounds(r, c) {
+  return r >= 0 && r < 8 && c >= 0 && c < 8;
+}
+
+function isSquareAttacked(cells, tr, tc, bySide) {
+  // Pawn
+  const pawnDir = bySide === 1 ? 1 : -1; // pawn attacking (tr,tc) sits at tr + pawnDir
+  const pawnChar = bySide === 1 ? "P" : "p";
+  for (const dc of [-1, 1]) {
+    const pr = tr + pawnDir, pc = tc + dc;
+    if (inBounds(pr, pc) && cells[pr][pc] === pawnChar) return true;
+  }
+  // Knight
+  const knightChar = bySide === 1 ? "N" : "n";
+  for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+    const nr = tr + dr, nc = tc + dc;
+    if (inBounds(nr, nc) && cells[nr][nc] === knightChar) return true;
+  }
+  // King
+  const kingChar = bySide === 1 ? "K" : "k";
+  for (let dr = -1; dr <= 1; dr++) {
+    for (let dc = -1; dc <= 1; dc++) {
+      if (!dr && !dc) continue;
+      const kr = tr + dr, kc = tc + dc;
+      if (inBounds(kr, kc) && cells[kr][kc] === kingChar) return true;
+    }
+  }
+  // Orthogonal (Rook / Queen)
+  const rq = bySide === 1 ? ["R", "Q"] : ["r", "q"];
+  for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+    let r = tr + dr, c = tc + dc;
+    while (inBounds(r, c)) {
+      if (cells[r][c]) {
+        if (rq.includes(cells[r][c])) return true;
+        break;
+      }
+      r += dr; c += dc;
+    }
+  }
+  // Diagonal (Bishop / Queen)
+  const bq = bySide === 1 ? ["B", "Q"] : ["b", "q"];
+  for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+    let r = tr + dr, c = tc + dc;
+    while (inBounds(r, c)) {
+      if (cells[r][c]) {
+        if (bq.includes(cells[r][c])) return true;
+        break;
+      }
+      r += dr; c += dc;
+    }
+  }
+  return false;
+}
+
+function findKing(cells, side) {
+  const target = side === 1 ? "K" : "k";
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (cells[r][c] === target) return [r, c];
+    }
+  }
+  return null;
+}
+
+function isKingInCheck(cells, side) {
+  const k = findKing(cells, side);
+  if (!k) return false;
+  return isSquareAttacked(cells, k[0], k[1], side === 1 ? 2 : 1);
+}
+
+function pseudoChessMovesForCell(boardObj, r, c) {
+  const cells = boardObj.cells;
+  const p = cells[r][c];
+  const side = chessOwner(p);
+  if (!side) return [];
+  const opp = side === 1 ? 2 : 1;
+  const moves = [];
+  const t = p.toUpperCase();
+
+  if (t === "P") {
+    const dir = side === 1 ? -1 : 1;
+    const startRow = side === 1 ? 6 : 1;
+    const promoRow = side === 1 ? 0 : 7;
+    const r1 = r + dir;
+    if (inBounds(r1, c) && !cells[r1][c]) {
+      moves.push({ from: [r, c], to: [r1, c], capture: false, promo: r1 === promoRow });
+      const r2 = r + 2 * dir;
+      if (r === startRow && !cells[r2][c]) {
+        moves.push({ from: [r, c], to: [r2, c], capture: false, doublePawn: true });
+      }
+    }
+    for (const dc of [-1, 1]) {
+      const c1 = c + dc;
+      if (!inBounds(r1, c1)) continue;
+      if (chessOwner(cells[r1][c1]) === opp) {
+        moves.push({ from: [r, c], to: [r1, c1], capture: true, promo: r1 === promoRow });
+      } else if (boardObj.ep && boardObj.ep[0] === r1 && boardObj.ep[1] === c1) {
+        moves.push({ from: [r, c], to: [r1, c1], capture: true, enPassant: true });
+      }
+    }
+  } else if (t === "N") {
+    for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+      const nr = r + dr, nc = c + dc;
+      if (!inBounds(nr, nc)) continue;
+      const o = chessOwner(cells[nr][nc]);
+      if (o !== side) moves.push({ from: [r, c], to: [nr, nc], capture: o === opp });
+    }
+  } else if (t === "K") {
+    for (let dr = -1; dr <= 1; dr++) {
+      for (let dc = -1; dc <= 1; dc++) {
+        if (!dr && !dc) continue;
+        const nr = r + dr, nc = c + dc;
+        if (!inBounds(nr, nc)) continue;
+        const o = chessOwner(cells[nr][nc]);
+        if (o !== side) moves.push({ from: [r, c], to: [nr, nc], capture: o === opp });
+      }
+    }
+    // Castling
+    const homeRow = side === 1 ? 7 : 0;
+    const kRight = side === 1 ? "K" : "k";
+    const qRight = side === 1 ? "Q" : "q";
+    const rookChar = side === 1 ? "R" : "r";
+    if (r === homeRow && c === 4 && !isKingInCheck(cells, side)) {
+      if (boardObj.castling && boardObj.castling[kRight] &&
+          !cells[homeRow][5] && !cells[homeRow][6] && cells[homeRow][7] === rookChar &&
+          !isSquareAttacked(cells, homeRow, 5, opp) && !isSquareAttacked(cells, homeRow, 6, opp)) {
+        moves.push({ from: [r, c], to: [homeRow, 6], capture: false, castle: "K" });
+      }
+      if (boardObj.castling && boardObj.castling[qRight] &&
+          !cells[homeRow][3] && !cells[homeRow][2] && !cells[homeRow][1] && cells[homeRow][0] === rookChar &&
+          !isSquareAttacked(cells, homeRow, 3, opp) && !isSquareAttacked(cells, homeRow, 2, opp)) {
+        moves.push({ from: [r, c], to: [homeRow, 2], capture: false, castle: "Q" });
+      }
+    }
+  } else {
+    const dirs = [];
+    if (t === "R" || t === "Q") dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+    if (t === "B" || t === "Q") dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+    for (const [dr, dc] of dirs) {
+      let nr = r + dr, nc = c + dc;
+      while (inBounds(nr, nc)) {
+        const o = chessOwner(cells[nr][nc]);
+        if (o === 0) {
+          moves.push({ from: [r, c], to: [nr, nc], capture: false });
+        } else {
+          if (o === opp) moves.push({ from: [r, c], to: [nr, nc], capture: true });
+          break;
+        }
+        nr += dr; nc += dc;
+      }
+    }
+  }
+  return moves;
+}
+
+function applyChessMove(boardObj, move, promoPiece = "Q") {
+  const cells = cloneCells(boardObj.cells);
+  const castling = Object.assign({ K: false, Q: false, k: false, q: false }, boardObj.castling || {});
+  const [fr, fc] = move.from;
+  const [tr, tc] = move.to;
+  const piece = cells[fr][fc];
+  const side = chessOwner(piece);
+
+  cells[fr][fc] = "";
+  if (move.enPassant) {
+    cells[fr][tc] = "";
+  }
+  if (move.castle === "K") {
+    cells[fr][5] = cells[fr][7];
+    cells[fr][7] = "";
+  } else if (move.castle === "Q") {
+    cells[fr][3] = cells[fr][0];
+    cells[fr][0] = "";
+  }
+
+  if (move.promo) {
+    const chosen = (promoPiece || "Q").toUpperCase();
+    cells[tr][tc] = side === 1 ? chosen : chosen.toLowerCase();
+  } else {
+    cells[tr][tc] = piece;
+  }
+
+  // Update castling rights
+  if (piece === "K") { castling.K = false; castling.Q = false; }
+  if (piece === "k") { castling.k = false; castling.q = false; }
+  if ((fr === 7 && fc === 0) || (tr === 7 && tc === 0)) castling.Q = false;
+  if ((fr === 7 && fc === 7) || (tr === 7 && tc === 7)) castling.K = false;
+  if ((fr === 0 && fc === 0) || (tr === 0 && tc === 0)) castling.q = false;
+  if ((fr === 0 && fc === 7) || (tr === 0 && tc === 7)) castling.k = false;
+
+  const ep = move.doublePawn ? [(fr + tr) / 2, fc] : null;
+  const opp = side === 1 ? 2 : 1;
+  const inCheck = isKingInCheck(cells, opp) ? opp : 0;
+
+  return { cells, castling, ep, inCheck };
+}
+
+function getAllLegalChessMoves(boardObj, side) {
+  const legal = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (chessOwner(boardObj.cells[r][c]) === side) {
+        for (const m of pseudoChessMovesForCell(boardObj, r, c)) {
+          const next = applyChessMove(boardObj, m, "Q");
+          if (!isKingInCheck(next.cells, side)) {
+            legal.push(m);
+          }
+        }
+      }
+    }
+  }
+  return legal;
+}
+
+function isInsufficientMaterial(cells) {
+  const minors = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const t = (cells[r][c] || "").toUpperCase();
+      if (!t || t === "K") continue;
+      if (t === "P" || t === "R" || t === "Q") return false;
+      minors.push(t);
+    }
+  }
+  return minors.length <= 1;
+}
+
+// ======================================================================
+// CHECKERS ENGINE (SHASHKA — MAJBURIY URISH + KETMA-KET URISH + DAMKA)
+// ======================================================================
+function checkersOwner(p) {
+  if (!p) return 0;
+  return p.startsWith("1") ? 1 : 2;
+}
+
+function checkersCapturesForCell(cells, r, c) {
+  const p = cells[r][c];
+  const side = checkersOwner(p);
+  if (!side) return [];
+  const opp = side === 1 ? 2 : 1;
+  const isKing = p.endsWith("K");
+  const caps = [];
+
+  if (!isKing) {
+    for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+      const mr = r + dr, mc = c + dc;
+      const lr = r + 2 * dr, lc = c + 2 * dc;
+      if (inBounds(lr, lc) && checkersOwner(cells[mr][mc]) === opp && !cells[lr][lc]) {
+        caps.push({ from: [r, c], to: [lr, lc], capture: true, jumped: [mr, mc] });
+      }
+    }
+  } else {
+    for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+      let nr = r + dr, nc = c + dc;
+      let jumped = null;
+      while (inBounds(nr, nc)) {
+        const o = checkersOwner(cells[nr][nc]);
+        if (!jumped) {
+          if (o === side) break;
+          if (o === opp) jumped = [nr, nc];
+        } else {
+          if (o !== 0) break;
+          caps.push({ from: [r, c], to: [nr, nc], capture: true, jumped });
+        }
+        nr += dr; nc += dc;
+      }
+    }
+  }
+  return caps;
+}
+
+function getAllLegalCheckersMoves(boardObj, side) {
+  const cells = boardObj.cells;
+  if (boardObj.chainPos) {
+    const [cr, cc] = boardObj.chainPos;
+    return checkersCapturesForCell(cells, cr, cc);
+  }
+
+  let allCaptures = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      if (checkersOwner(cells[r][c]) === side) {
+        allCaptures = allCaptures.concat(checkersCapturesForCell(cells, r, c));
+      }
+    }
+  }
+  if (allCaptures.length > 0) return allCaptures; // Urish majburiy!
+
+  const normals = [];
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      const p = cells[r][c];
+      if (checkersOwner(p) !== side) continue;
+      if (!p.endsWith("K")) {
+        const dr = side === 1 ? -1 : 1;
+        for (const dc of [-1, 1]) {
+          const nr = r + dr, nc = c + dc;
+          if (inBounds(nr, nc) && !cells[nr][nc]) {
+            normals.push({ from: [r, c], to: [nr, nc], capture: false });
+          }
+        }
+      } else {
+        for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+          let nr = r + dr, nc = c + dc;
+          while (inBounds(nr, nc) && !cells[nr][nc]) {
+            normals.push({ from: [r, c], to: [nr, nc], capture: false });
+            nr += dr; nc += dc;
+          }
+        }
+      }
+    }
+  }
+  return normals;
+}
+
+function applyCheckersMove(boardObj, move) {
+  const cells = cloneCells(boardObj.cells);
+  const [fr, fc] = move.from;
+  const [tr, tc] = move.to;
+  let piece = cells[fr][fc];
+  const side = checkersOwner(piece);
+
+  cells[fr][fc] = "";
+  if (move.jumped) {
+    cells[move.jumped[0]][move.jumped[1]] = "";
+  }
+  // Damkaga chiqish
+  if (side === 1 && tr === 0 && !piece.endsWith("K")) piece = "1K";
+  if (side === 2 && tr === 7 && !piece.endsWith("K")) piece = "2K";
+  cells[tr][tc] = piece;
+
+  let chainPos = null;
+  if (move.capture) {
+    const more = checkersCapturesForCell(cells, tr, tc);
+    if (more.length > 0) chainPos = [tr, tc];
+  }
+  return { cells, chainPos };
+}
+
+// ======================================================================
+// UI RENDERING & INTERACTION
+// ======================================================================
+function fmtClock(sec) {
+  const s = Math.max(0, Math.ceil(sec));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+}
+
+function renderAll() {
+  if (!matchData) return;
+  const flip = mySide === 2;
+  const topPlayer = flip ? matchData.p1 : matchData.p2;
+  const botPlayer = flip ? matchData.p2 : matchData.p1;
+  const topTime = flip ? matchData.p1_time : matchData.p2_time;
+  const botTime = flip ? matchData.p2_time : matchData.p1_time;
+  const topSideNum = flip ? 1 : 2;
+  const botSideNum = flip ? 2 : 1;
+
+  document.getElementById("top-name").innerHTML =
+    `<span class="${topSideNum === 1 ? 'dot-p1' : 'dot-p2'}">●</span> ${escapeHtml(topPlayer.name)}`;
+  document.getElementById("top-sub").textContent = `${topPlayer.grp} • ${topPlayer.elo} Elo`;
+  const topClockEl = document.getElementById("top-clock");
+  topClockEl.textContent = fmtClock(topTime);
+  topClockEl.classList.toggle("low-time", topTime <= 20 && matchData.status === "active");
+
+  document.getElementById("bottom-name").innerHTML =
+    `<span class="${botSideNum === 1 ? 'dot-p1' : 'dot-p2'}">●</span> ${escapeHtml(botPlayer.name)}`;
+  document.getElementById("bottom-sub").textContent = `${botPlayer.grp} • ${botPlayer.elo} Elo`;
+  const botClockEl = document.getElementById("bottom-clock");
+  botClockEl.textContent = fmtClock(botTime);
+  botClockEl.classList.toggle("low-time", botTime <= 20 && matchData.status === "active");
+
+  document.getElementById("top-card").classList.toggle(
+    "active-turn", matchData.status === "active" && matchData.turn === topSideNum
+  );
+  document.getElementById("bottom-card").classList.toggle(
+    "active-turn", matchData.status === "active" && matchData.turn === botSideNum
+  );
+
+  // Status banner
+  const banner = document.getElementById("status-banner");
+  const gName = matchData.game_type === "chess" ? "♟ Shaxmat" : "⚪ Shashka";
+  if (matchData.status === "finished") {
+    banner.textContent = `🏁 O'yin yakunlandi: ${matchData.finish_reason}`;
+  } else if (mySide === 0) {
+    banner.textContent = `👀 Tomoshabin rejimi • ${gName}`;
+  } else if (matchData.turn === mySide) {
+    const extra = matchData.game_type === "chess" && matchData.board.inCheck === mySide
+      ? " ⚠️ SHOH (Check)!"
+      : (matchData.game_type === "checkers" && matchData.board.chainPos ? " 🔥 Ketma-ket urish!" : "");
+    banner.textContent = `⚡ SIZNING NAVBATINGIZ (${gName})${extra}`;
+  } else {
+    banner.textContent = `⏳ Raqib yurishini kuting... (${gName})`;
+  }
+
+  // Draw offer banner
+  const drawBanner = document.getElementById("draw-banner");
+  const showDrawOffer = matchData.status === "active" && mySide !== 0 &&
+                        matchData.draw_offer_by && matchData.draw_offer_by !== mySide;
+  drawBanner.classList.toggle("show", Boolean(showDrawOffer));
+
+  // Controls
+  const controlsActive = matchData.status === "active" && mySide !== 0;
+  document.getElementById("btn-draw").disabled = !controlsActive || matchData.draw_offer_by === mySide;
+  document.getElementById("btn-draw").textContent =
+    matchData.draw_offer_by === mySide ? "⏳ Taklif yuborildi" : "🤝 Durrang";
+  document.getElementById("btn-resign").disabled = !controlsActive;
+
+  // Render Board
+  const boardEl = document.getElementById("board");
+  boardEl.innerHTML = "";
+  const cells = matchData.board.cells;
+  const lm = matchData.last_move;
+  const kingInCheckPos = (matchData.game_type === "chess" && matchData.board.inCheck)
+    ? findKing(cells, matchData.board.inCheck)
+    : null;
+
+  for (let vr = 0; vr < 8; vr++) {
+    for (let vc = 0; vc < 8; vc++) {
+      const r = flip ? 7 - vr : vr;
+      const c = flip ? 7 - vc : vc;
+      const cell = document.createElement("div");
+      cell.className = "cell " + ((r + c) % 2 === 0 ? "light" : "dark");
+
+      if (lm && ((lm.from[0] === r && lm.from[1] === c) || (lm.to[0] === r && lm.to[1] === c))) {
+        cell.classList.add("last-move");
+      }
+      if (selected && selected[0] === r && selected[1] === c) {
+        cell.classList.add("selected");
+      }
+      if (kingInCheckPos && kingInCheckPos[0] === r && kingInCheckPos[1] === c) {
+        cell.classList.add("king-check");
+      }
+
+      cell.innerHTML = renderPieceSVG(cells[r][c], matchData.game_type);
+
+      const targetMove = legalTargets.find(m => m.to[0] === r && m.to[1] === c);
+      if (targetMove) {
+        const marker = document.createElement("div");
+        marker.className = targetMove.capture ? "capture-ring" : "move-dot";
+        cell.appendChild(marker);
+      }
+
+      cell.onclick = () => onCellClick(r, c);
+      boardEl.appendChild(cell);
+    }
+  }
+
+  // Show Game Over Modal if finished
+  if (matchData.status === "finished") {
+    const goModal = document.getElementById("gameover-modal");
+    if (!goModal.classList.contains("show")) {
+      const titleEl = document.getElementById("go-title");
+      const subEl = document.getElementById("go-sub");
+      const myDelta = mySide === 1 ? matchData.elo_delta_p1 : (mySide === 2 ? matchData.elo_delta_p2 : 0);
+      if (matchData.winner_id === 0) {
+        titleEl.textContent = "🤝 DURRANG!";
+        subEl.textContent = `${matchData.finish_reason}\nReyting o'zgarishi: 0 Elo`;
+      } else if (mySide !== 0 && matchData.winner_id === MY_UID) {
+        titleEl.textContent = "🏆 G'ALABA!";
+        subEl.textContent = `${matchData.finish_reason}\nSizga +${myDelta} Elo qo'shildi!`;
+        playTone(660, "triangle", 0.25);
+      } else if (mySide !== 0) {
+        titleEl.textContent = "😔 MAG'LUBIYAT";
+        subEl.textContent = `${matchData.finish_reason}\nReyting o'zgarishi: ${myDelta} Elo`;
+      } else {
+        titleEl.textContent = "🏁 O'yin yakunlandi";
+        subEl.textContent = matchData.finish_reason;
+      }
+      goModal.classList.add("show");
+    }
+  }
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[s]));
+}
+
+function onCellClick(r, c) {
+  if (!matchData || matchData.status !== "active" || mySide === 0 || matchData.turn !== mySide) {
+    return;
+  }
+
+  // If clicked on a legal destination square
+  const chosenMove = legalTargets.find(m => m.to[0] === r && m.to[1] === c);
+  if (chosenMove) {
+    if (matchData.game_type === "chess" && chosenMove.promo) {
+      pendingPromoMove = chosenMove;
+      openPromotionModal();
+      return;
+    }
+    executeMove(chosenMove, "Q");
+    return;
+  }
+
+  // Select own piece
+  const piece = matchData.board.cells[r][c];
+  const owner = matchData.game_type === "chess" ? chessOwner(piece) : checkersOwner(piece);
+  if (owner === mySide) {
+    const allMoves = matchData.game_type === "chess"
+      ? getAllLegalChessMoves(matchData.board, mySide)
+      : getAllLegalCheckersMoves(matchData.board, mySide);
+    const pieceMoves = allMoves.filter(m => m.from[0] === r && m.from[1] === c);
+    selected = [r, c];
+    legalTargets = pieceMoves;
+    playTone(420, "sine", 0.05);
+    renderAll();
+  } else {
+    selected = null;
+    legalTargets = [];
+    renderAll();
+  }
+}
+
+function openPromotionModal() {
+  const grid = document.getElementById("promo-grid");
+  grid.innerHTML = "";
+  const labels = [
+    ["Q", "Farzin"],
+    ["R", "Rux"],
+    ["B", "Fil"],
+    ["N", "Ot"],
+  ];
+  for (const [code, label] of labels) {
+    const ch = mySide === 1 ? code : code.toLowerCase();
+    const btn = document.createElement("button");
+    btn.className = "promo-choice";
+    btn.innerHTML = `${renderPieceSVG(ch, "chess")}<div>${label}</div>`;
+    btn.onclick = () => {
+      document.getElementById("promo-modal").classList.remove("show");
+      if (pendingPromoMove) {
+        const m = pendingPromoMove;
+        pendingPromoMove = null;
+        executeMove(m, code);
+      }
+    };
+    grid.appendChild(btn);
+  }
+  document.getElementById("promo-modal").classList.add("show");
+}
+
+async function executeMove(move, promoPiece) {
+  selected = null;
+  legalTargets = [];
+  const oppSide = mySide === 1 ? 2 : 1;
+  let newBoard = null;
+  let nextTurn = oppSide;
+  let gameOver = null;
+
+  if (matchData.game_type === "chess") {
+    newBoard = applyChessMove(matchData.board, move, promoPiece);
+    const oppMoves = getAllLegalChessMoves(newBoard, oppSide);
+    if (oppMoves.length === 0) {
+      if (newBoard.inCheck === oppSide) {
+        gameOver = { winner: mySide, reason: "Shoh va mot!" };
+      } else {
+        gameOver = { winner: 0, reason: "Pat (Durrang)" };
+      }
+    } else if (isInsufficientMaterial(newBoard.cells)) {
+      gameOver = { winner: 0, reason: "Yetarsiz donachalar (Durrang)" };
+    }
+  } else {
+    newBoard = applyCheckersMove(matchData.board, move);
+    if (newBoard.chainPos) {
+      nextTurn = mySide; // Ketma-ket urish davom etadi!
+      selected = newBoard.chainPos;
+      legalTargets = getAllLegalCheckersMoves(newBoard, mySide);
+    } else {
+      let oppCount = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (checkersOwner(newBoard.cells[r][c]) === oppSide) oppCount++;
+        }
+      }
+      const oppMoves = getAllLegalCheckersMoves(newBoard, oppSide);
+      if (oppCount === 0) {
+        gameOver = { winner: mySide, reason: "Barcha donachalar urildi!" };
+      } else if (oppMoves.length === 0) {
+        gameOver = { winner: mySide, reason: "Raqibda yurish qolmadi!" };
+      }
+    }
+  }
+
+  playTone(move.capture ? 240 : 520, move.capture ? "sawtooth" : "sine", 0.08);
+  matchData.board = newBoard;
+  matchData.turn = nextTurn;
+  matchData.last_move = { from: move.from, to: move.to };
+  renderAll();
+
+  try {
+    const res = await fetch(`/api/match/${MATCH_ID}/move`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        uid: MY_UID,
+        board: newBoard,
+        last_move: { from: move.from, to: move.to },
+        next_turn: nextTurn,
+        game_over: gameOver,
+      }),
+    });
+    const json = await res.json();
+    if (json.ok && json.match) {
+      matchData = json.match;
+      lastKnownMoveCount = matchData.move_count;
+      if (matchData.game_type === "checkers" && matchData.turn === mySide && matchData.board.chainPos) {
+        selected = matchData.board.chainPos;
+        legalTargets = getAllLegalCheckersMoves(matchData.board, mySide);
+      }
+      renderAll();
+    }
+  } catch (e) {
+    console.error("Move sync error:", e);
+  }
+}
+
+async function sendAction(action) {
+  try {
+    const res = await fetch(`/api/match/${MATCH_ID}/action`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: MY_UID, action }),
+    });
+    const json = await res.json();
+    if (json.ok && json.match) {
+      matchData = json.match;
+      renderAll();
+    }
+  } catch (e) {}
+}
+
+function offerDraw() {
+  sendAction("offer_draw");
+}
+
+function confirmResign() {
+  if (confirm("Haqiqatan ham taslim bo'lasizmi? (-15 Elo)")) {
+    sendAction("resign");
+  }
+}
+
+function closeWebApp() {
+  if (tg) tg.close();
+  else window.close();
+}
+
+async function pollState() {
+  if (!MATCH_ID) {
+    document.getElementById("status-banner").textContent = "Xatolik: O'yin ID topilmadi.";
+    return;
+  }
+  try {
+    const res = await fetch(`/api/match/${MATCH_ID}`);
+    const json = await res.json();
+    if (json.ok && json.match) {
+      const m = json.match;
+      if (MY_UID === m.p1.id) mySide = 1;
+      else if (MY_UID === m.p2.id) mySide = 2;
+      else mySide = 0;
+
+      const changed = m.move_count !== lastKnownMoveCount ||
+                      !matchData ||
+                      m.status !== matchData.status ||
+                      m.draw_offer_by !== matchData.draw_offer_by;
+
+      if (changed) {
+        if (lastKnownMoveCount !== -1 && m.move_count > lastKnownMoveCount && m.turn === mySide) {
+          playTone(580, "sine", 0.08);
+        }
+        lastKnownMoveCount = m.move_count;
+        matchData = m;
+        if (m.game_type === "checkers" && m.turn === mySide && m.board.chainPos) {
+          selected = m.board.chainPos;
+          legalTargets = getAllLegalCheckersMoves(m.board, mySide);
+        }
+        renderAll();
+      } else {
+        // Faqat taymerlarni yangilaymiz
+        matchData.p1_time = m.p1_time;
+        matchData.p2_time = m.p2_time;
+        const flip = mySide === 2;
+        document.getElementById("top-clock").textContent = fmtClock(flip ? m.p1_time : m.p2_time);
+        document.getElementById("bottom-clock").textContent = fmtClock(flip ? m.p2_time : m.p1_time);
+      }
+    }
+  } catch (e) {}
+}
+
+// Local 1-second smooth clock ticker
+setInterval(() => {
+  if (!matchData || matchData.status !== "active") return;
+  if (matchData.turn === 1) matchData.p1_time = Math.max(0, matchData.p1_time - 1);
+  else matchData.p2_time = Math.max(0, matchData.p2_time - 1);
+  const flip = mySide === 2;
+  document.getElementById("top-clock").textContent = fmtClock(flip ? matchData.p1_time : matchData.p2_time);
+  document.getElementById("bottom-clock").textContent = fmtClock(flip ? matchData.p2_time : matchData.p1_time);
+}, 1000);
+
+pollState();
+setInterval(pollState, 1300);
+</script>
+</body>
+</html>
