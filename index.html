@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Talabalar O'yinlar Markazi (10 ta o'yin)</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+      --sq-light: #f0d9b5;
+      --sq-dark: #b58863;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 10px; padding-bottom: 76px; }
+    .header {
+      background: var(--card); border-radius: 14px; padding: 10px 14px;
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .user-info h2 { font-size: 14px; font-weight: 700; }
+    .user-info p { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .elo-badge {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      padding: 6px 11px; border-radius: 10px; font-weight: 800; font-size: 13px;
+    }
+    .tabs {
+      position: fixed; bottom: 0; left: 0; right: 0; background: #0b1220;
+      display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid rgba(255,255,255,0.08);
+      z-index: 50;
+    }
+    .tab-btn {
+      background: none; border: none; color: var(--muted); padding: 9px 4px;
+      font-size: 11px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .tab-btn.active { color: var(--accent); }
+    .tab-btn span.ico { font-size: 17px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .card {
+      background: var(--card); border-radius: 14px; padding: 12px; margin-bottom: 10px;
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+    .card h3 { font-size: 13px; margin-bottom: 8px; color: #e2e8f0; }
+
+    /* 10 GAMES CATALOG GRID */
+    .games-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 10px;
+    }
+    .game-tile {
+      background: var(--card-2); border: 1.5px solid rgba(255,255,255,0.07);
+      border-radius: 10px; padding: 8px 10px; text-align: left; cursor: pointer;
+      display: flex; align-items: center; justify-content: space-between; color: var(--text);
+    }
+    .game-tile.selected {
+      background: rgba(56, 189, 248, 0.16); border-color: var(--accent);
+    }
+    .game-tile .g-left { display: flex; align-items: center; gap: 7px; }
+    .game-tile .g-ico { font-size: 19px; }
+    .game-tile .g-name { font-size: 12px; font-weight: 700; }
+    .game-tile .g-tag {
+      font-size: 9px; padding: 2px 5px; border-radius: 5px;
+      background: rgba(255,255,255,0.08); color: var(--muted); font-weight: 700;
+    }
+
+    .pill-btn {
+      background: var(--card-2); color: var(--text); border: 1px solid rgba(255,255,255,0.1);
+      padding: 9px; border-radius: 10px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .pill-btn.selected { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+    .player-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.06);
+    }
+    .player-row:last-child { border-bottom: none; }
+    .p-meta { font-size: 11px; color: var(--muted); }
+    .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .dot-on { background: var(--green); }
+    .dot-busy { background: var(--red); }
+    .dot-off { background: #64748b; }
+    .btn {
+      background: var(--green); color: #052e16; border: none; padding: 7px 11px;
+      border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .btn:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-secondary { background: var(--card-2); color: var(--text); }
+    .btn-amber { background: var(--amber); color: #1e1b08; }
+
+    /* ARENA & BOARDS */
+    .board-wrap { display: flex; flex-direction: column; align-items: center; }
+    .match-banner {
+      width: 100%; background: var(--card); border-radius: 12px; padding: 9px 12px;
+      margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;
+    }
+    .sub-status {
+      width: 100%; background: var(--card-2); border-radius: 10px; padding: 7px 10px;
+      margin-bottom: 8px; font-size: 12px; text-align: center; color: #e2e8f0;
+    }
+    .board-8 {
+      width: min(92vw, 370px); height: min(92vw, 370px);
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+      border-radius: 10px; overflow: hidden; box-shadow: 0 10px 25px rgba(0,0,0,0.45);
+      user-select: none;
+    }
+    .sq {
+      display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer;
+    }
+    .sq.light { background: var(--sq-light); }
+    .sq.dark { background: var(--sq-dark); }
+    .sq.sel { outline: 3px solid #38bdf8; outline-offset: -3px; }
+    .sq.hint::after {
+      content: ""; width: 28%; height: 28%; border-radius: 50%;
+      background: rgba(16, 185, 129, 0.78); position: absolute;
+    }
+    .chess-piece { font-size: min(8vw, 32px); line-height: 1; }
+    .chess-w { color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
+    .chess-b { color: #111827; text-shadow: 0 1px 1px rgba(255,255,255,0.4); }
+    .chk-piece {
+      width: 74%; height: 74%; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 13px; box-shadow: 0 3px 6px rgba(0,0,0,0.45);
+    }
+    .chk-w { background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1); color: #0f172a; border: 2px solid #94a3b8; }
+    .chk-b { background: radial-gradient(circle at 30% 30%, #334155, #090d16); color: #f8fafc; border: 2px solid #475569; }
+
+    /* TIC-TAC-TOE 3x3 */
+    .ttt-grid {
+      width: min(86vw, 320px); height: min(86vw, 320px);
+      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+      gap: 8px;
+    }
+    .ttt-cell {
+      background: var(--card); border-radius: 14px; display: flex; align-items: center; justify-content: center;
+      font-size: 46px; font-weight: 900; cursor: pointer; border: 2px solid rgba(255,255,255,0.08);
+    }
+
+    /* GOMOKU 9x9 */
+    .gomoku-grid {
+      width: min(92vw, 370px); height: min(92vw, 370px);
+      display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
+      background: #d97706; border-radius: 10px; padding: 3px; gap: 2px;
+    }
+    .gomoku-cell {
+      background: #fde68a; border-radius: 3px; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
+    .stone { width: 78%; height: 78%; border-radius: 50%; box-shadow: 0 2px 4px rgba(0,0,0,0.4); }
+    .stone-w { background: #ffffff; border: 1.5px solid #94a3b8; }
+    .stone-b { background: #111827; }
+
+    /* CONNECT 4 (7x6) */
+    .c4-grid {
+      width: min(92vw, 365px); height: min(79vw, 312px);
+      display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 1fr);
+      background: #1d4ed8; border-radius: 12px; padding: 6px; gap: 5px;
+    }
+    .c4-cell {
+      background: #0f172a; border-radius: 50%; cursor: pointer;
+    }
+    .c4-cell.w { background: radial-gradient(circle at 30% 30%, #f87171, #dc2626); }
+    .c4-cell.b { background: radial-gradient(circle at 30% 30%, #fde047, #eab308); }
+
+    /* BATTLESHIP 8x8 */
+    .bs-wrap { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 100%; }
+    .bs-grid {
+      width: min(76vw, 285px); height: min(76vw, 285px);
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+      gap: 2px; background: #1e3a8a; padding: 4px; border-radius: 10px;
+    }
+    .bs-grid.small { width: min(56vw, 200px); height: min(56vw, 200px); }
+    .bs-cell {
+      background: #0ea5e9; border-radius: 3px; display: flex; align-items: center; justify-content: center;
+      font-size: 13px; cursor: pointer; color: #fff; font-weight: 800;
+    }
+    .bs-cell.ship { background: #475569; }
+    .bs-cell.hit { background: #ef4444; }
+    .bs-cell.miss { background: #1e293b; color: #94a3b8; }
+
+    /* UNO */
+    .uno-table {
+      width: 100%; max-width: 390px; background: radial-gradient(circle, #1e293b, #0f172a);
+      border-radius: 16px; padding: 12px; border: 1px solid rgba(255,255,255,0.1);
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .uno-center { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 4px 0; }
+    .uno-card {
+      width: 58px; height: 84px; border-radius: 10px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-weight: 900; font-size: 18px;
+      border: 3px solid #fff; box-shadow: 0 4px 10px rgba(0,0,0,0.45); cursor: pointer; user-select: none;
+    }
+    .uno-card.sm { width: 50px; height: 74px; font-size: 15px; }
+    .uno-red { background: #dc2626; color: #fff; }
+    .uno-yellow { background: #eab308; color: #0f172a; }
+    .uno-green { background: #16a34a; color: #fff; }
+    .uno-blue { background: #2563eb; color: #fff; }
+    .uno-wild { background: linear-gradient(135deg, #dc2626 25%, #eab308 25% 50%, #16a34a 50% 75%, #2563eb 75%); color: #fff; text-shadow: 0 1px 3px #000; }
+    .uno-back { background: #111827; color: #f59e0b; border-color: #f59e0b; font-size: 12px; text-align: center; }
+    .uno-hand {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%;
+    }
+    .uno-card.playable { transform: translateY(-4px); box-shadow: 0 0 12px #38bdf8; }
+    .color-picker {
+      display: flex; gap: 8px; margin-top: 4px;
+    }
+    .color-dot {
+      width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; cursor: pointer;
+    }
+
+    /* 2048 */
+    .g2048-grid {
+      width: min(88vw, 330px); height: min(88vw, 330px);
+      background: #334155; border-radius: 12px; padding: 8px;
+      display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 8px;
+    }
+    .g2048-cell {
+      background: #1e293b; border-radius: 8px; display: flex; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 22px;
+    }
+    .dpad { display: grid; grid-template-columns: repeat(3, 56px); gap: 6px; margin-top: 10px; justify-content: center; }
+    .dpad button { height: 46px; border-radius: 10px; border: none; background: var(--card-2); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; }
+
+    /* MINESWEEPER */
+    .ms-grid {
+      width: min(90vw, 340px); height: min(90vw, 340px);
+      display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr);
+      gap: 3px; background: #0b1220; padding: 5px; border-radius: 10px;
+    }
+    .ms-cell {
+      background: #334155; border-radius: 5px; display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 14px; cursor: pointer;
+    }
+    .ms-cell.open { background: #1e293b; }
+    .ms-cell.mine { background: #dc2626; }
+
+    .controls { display: flex; gap: 8px; margin-top: 10px; width: min(92vw, 370px); }
+    .controls button { flex: 1; padding: 10px; border-radius: 10px; font-weight: 700; border: none; cursor: pointer; font-size: 12px; }
+    .lb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .theme-card {
+      background: var(--card-2); padding: 10px; border-radius: 10px; cursor: pointer;
+      border: 2px solid transparent; text-align: center;
+    }
+    .theme-card.active { border-color: var(--accent); }
+    .theme-preview { display: flex; height: 28px; border-radius: 6px; overflow: hidden; margin-bottom: 6px; }
+    .theme-preview div { flex: 1; }
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: #1e293b; color: #fff; border: 1px solid var(--accent);
+      padding: 8px 14px; border-radius: 10px; font-size: 12px; z-index: 100; display: none;
+      max-width: 90vw; text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <div class="header">
+    <div class="user-info">
+      <h2 id="ui-name">Yuklanmoqda...</h2>
+      <p id="ui-group">Guruh: —</p>
+    </div>
+    <div class="elo-badge" id="ui-elo">1000 Elo</div>
+  </div>
+
+  <!-- 1. LOBBY (10 GAMES) -->
+  <div id="sec-lobby" class="section active">
+    <div class="card">
+      <h3>🎮 O'yinni tanlang (10 ta o'yin)</h3>
+      <div class="games-grid" id="games-catalog"></div>
+      <button class="btn" style="width:100%; padding:10px;" id="solo-start-btn" onclick="startSoloMatch()">🤖 Bot bilan mashq qilish</button>
+    </div>
+
+    <div class="card" id="invite-card">
+      <h3>👥 Guruhdoshlar (Onlayn taklif)</h3>
+      <div id="players-list"><p class="p-meta">Ro'yxat yuklanmoqda...</p></div>
+    </div>
+  </div>
+
+  <!-- 2. GAME ARENA -->
+  <div id="sec-board" class="section">
+    <div class="board-wrap">
+      <div class="match-banner">
+        <span id="match-title">Doska tayyor</span>
+        <span id="turn-indicator" style="font-weight:700; color:var(--accent);">—</span>
+      </div>
+      <div id="sub-status" class="sub-status" style="display:none;"></div>
+      <div id="game-arena"></div>
+      <div class="controls" id="game-controls">
+        <button class="btn-secondary" id="btn-draw" onclick="offerDraw()">🤝 Durang</button>
+        <button class="btn-danger" id="btn-resign" onclick="resignMatch()">🏳️ Taslim bo'lish</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. LEADERBOARD -->
+  <div id="sec-lb" class="section">
+    <div class="card">
+      <h3>🏆 Reyting jadvali</h3>
+      <div class="lb-tabs">
+        <button id="lb-btn-elo" class="pill-btn selected" onclick="showLb('elo')">Top Elo</button>
+        <button id="lb-btn-daily" class="pill-btn" onclick="showLb('daily')">Kunlik</button>
+        <button id="lb-btn-weekly" class="pill-btn" onclick="showLb('weekly')">Haftalik</button>
+      </div>
+      <div id="lb-list"></div>
+    </div>
+  </div>
+
+  <!-- 4. THEMES -->
+  <div id="sec-themes" class="section">
+    <div class="card">
+      <h3>🎨 Doska mavzulari</h3>
+      <div class="theme-grid" id="theme-grid"></div>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-lobby" onclick="switchTab('lobby')"><span class="ico">🎮</span>O'yinlar</button>
+    <button class="tab-btn" id="tab-board" onclick="switchTab('board')"><span class="ico">♟</span>Doska</button>
+    <button class="tab-btn" id="tab-lb" onclick="switchTab('lb')"><span class="ico">🏆</span>Reyting</button>
+    <button class="tab-btn" id="tab-themes" onclick="switchTab('themes')"><span class="ico">🎨</span>Mavzular</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram ? window.Telegram.WebApp : null;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : {
+      id: 999001, first_name: "Mehmon Talaba", username: "guest"
+    };
+
+    const GAMES = [
+      { id: "chess", name: "Shaxmat", ico: "♟", mode: "1v1" },
+      { id: "checkers", name: "Shashka", ico: "⚪", mode: "1v1" },
+      { id: "uno", name: "UNO", ico: "🃏", mode: "1v1" },
+      { id: "tictactoe", name: "Krestik-nolik", ico: "❌", mode: "1v1" },
+      { id: "gomoku", name: "Gomoku 5x", ico: "⭕", mode: "1v1" },
+      { id: "battleship", name: "Dengiz jangi", ico: "🚢", mode: "1v1" },
+      { id: "connect4", name: "To'rt qator", ico: "🔴", mode: "1v1" },
+      { id: "reversi", name: "Reversi", ico: "⚫", mode: "1v1" },
+      { id: "2048", name: "2048", ico: "🔢", mode: "Solo" },
+      { id: "minesweeper", name: "Sapyor", ico: "💣", mode: "Solo" }
+    ];
+
+    const THEMES = [
+      { id: "wood", name: "Klassik Yog'och", light: "#f0d9b5", dark: "#b58863" },
+      { id: "emerald", name: "Zumrad Yashil", light: "#eeeed2", dark: "#769656" },
+      { id: "ocean", name: "Moviy Okean", light: "#dee3e6", dark: "#4b7399" },
+      { id: "royal", name: "Qirollik Marmar", light: "#f3f4f6", dark: "#6b7280" }
+    ];
+
+    let state = {
+      me: null,
+      players: [],
+      leaderboards: { elo: [], daily: [], weekly: [] },
+      lbTab: "elo",
+      selectedGame: "chess",
+      match: null,
+      soloMode: false,
+      mySide: "white",
+      board: null,
+      gState: null,
+      turn: "white",
+      selectedSq: null,
+      validMoves: [],
+      pendingWildIdx: null,
+      msFlagMode: false,
+      g2048Score: 0
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      setTimeout(() => { t.style.display = "none"; }, 2800);
+    }
+
+    function applyTheme(themeId) {
+      const th = THEMES.find(x => x.id === themeId) || THEMES[0];
+      document.documentElement.style.setProperty("--sq-light", th.light);
+      document.documentElement.style.setProperty("--sq-dark", th.dark);
+      localStorage.setItem("board_theme", th.id);
+      renderThemes();
+    }
+
+    function renderThemes() {
+      const cur = localStorage.getItem("board_theme") || "wood";
+      document.getElementById("theme-grid").innerHTML = THEMES.map(th => `
+        <div class="theme-card ${th.id === cur ? 'active' : ''}" onclick="applyTheme('${th.id}')">
+          <div class="theme-preview">
+            <div style="background:${th.light}"></div>
+            <div style="background:${th.dark}"></div>
+          </div>
+          <div style="font-size:12px; font-weight:700;">${th.name}</div>
+        </div>
+      `).join("");
+    }
+
+    function renderCatalog() {
+      document.getElementById("games-catalog").innerHTML = GAMES.map(g => `
+        <button class="game-tile ${state.selectedGame === g.id ? 'selected' : ''}" onclick="selectGameType('${g.id}')">
+          <span class="g-left">
+            <span class="g-ico">${g.ico}</span>
+            <span class="g-name">${g.name}</span>
+          </span>
+          <span class="g-tag">${g.mode}</span>
+        </button>
+      `).join("");
+
+      const gObj = GAMES.find(x => x.id === state.selectedGame);
+      const isSoloOnly = gObj && gObj.mode === "Solo";
+      document.getElementById("solo-start-btn").textContent = isSoloOnly
+        ? `▶️ ${gObj.name} o'yinini boshlash`
+        : `🤖 ${gObj.name} — Bot bilan mashq qilish`;
+      document.getElementById("invite-card").style.display = isSoloOnly ? "none" : "block";
+    }
+
+    function switchTab(name) {
+      document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById("sec-" + name).classList.add("active");
+      document.getElementById("tab-" + name).classList.add("active");
+    }
+
+    function selectGameType(g) {
+      state.selectedGame = g;
+      renderCatalog();
+    }
+
+    function cloneBoard(b) { return b.map(row => [...row]); }
+
+    // =========================================================================
+    // 1. SHAXMAT & 2. SHASHKA
+    // =========================================================================
+    function initChessBoard() {
+      return [
+        ["bR","bN","bB","bQ","bK","bB","bN","bR"],
+        ["bP","bP","bP","bP","bP","bP","bP","bP"],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        [null,null,null,null,null,null,null,null],
+        ["wP","wP","wP","wP","wP","wP","wP","wP"],
+        ["wR","wN","wB","wQ","wK","wB","wN","wR"]
+      ];
+    }
+
+    function initCheckersBoard() {
+      const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if ((r + c) % 2 === 1) {
+            if (r < 3) b[r][c] = "bM";
+            else if (r > 4) b[r][c] = "wM";
+          }
+        }
+      }
+      return b;
+    }
+
+    function getCheckersMoves(board, side) {
+      const prefix = side === "white" ? "w" : "b";
+      const opp = side === "white" ? "b" : "w";
+      let captures = [], normals = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = board[r][c];
+          if (!p || !p.startsWith(prefix)) continue;
+          const isKing = p.endsWith("K");
+          for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+            if (!isKing) {
+              const forward = side === "white" ? -1 : 1;
+              const nr = r + dr, nc = c + dc;
+              if (dr === forward && nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && !board[nr][nc]) {
+                normals.push({ from: [r, c], to: [nr, nc], cap: null });
+              }
+              const jr = r + dr * 2, jc = c + dc * 2;
+              if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && !board[jr][jc] && board[nr][nc] && board[nr][nc].startsWith(opp)) {
+                captures.push({ from: [r, c], to: [jr, jc], cap: [nr, nc] });
+              }
+            } else {
+              let step = 1, foundOpp = null;
+              while (true) {
+                const nr = r + dr * step, nc = c + dc * step;
+                if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+                const cell = board[nr][nc];
+                if (!cell) {
+                  if (!foundOpp) normals.push({ from: [r, c], to: [nr, nc], cap: null });
+                  else captures.push({ from: [r, c], to: [nr, nc], cap: foundOpp });
+                } else if (cell.startsWith(prefix)) break;
+                else { if (foundOpp) break; foundOpp = [nr, nc]; }
+                step++;
+              }
+            }
+          }
+        }
+      }
+      return captures.length > 0 ? captures : normals;
+    }
+
+    function getPseudoChessMoves(board, side) {
+      const prefix = side === "white" ? "w" : "b";
+      const opp = side === "white" ? "b" : "w";
+      const moves = [];
+      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = board[r][c];
+          if (!p || !p.startsWith(prefix)) continue;
+          const type = p[1];
+          if (type === "P") {
+            const dir = side === "white" ? -1 : 1;
+            const startR = side === "white" ? 6 : 1;
+            if (inB(r + dir, c) && !board[r + dir][c]) {
+              moves.push({ from: [r, c], to: [r + dir, c] });
+              if (r === startR && !board[r + 2 * dir][c]) moves.push({ from: [r, c], to: [r + 2 * dir, c] });
+            }
+            for (const dc of [-1, 1]) {
+              if (inB(r + dir, c + dc) && board[r + dir][c + dc] && board[r + dir][c + dc].startsWith(opp)) {
+                moves.push({ from: [r, c], to: [r + dir, c + dc] });
+              }
+            }
+          } else if (type === "N") {
+            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+              const nr = r + dr, nc = c + dc;
+              if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) moves.push({ from: [r, c], to: [nr, nc] });
+            }
+          } else if (type === "K") {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (!dr && !dc) continue;
+                const nr = r + dr, nc = c + dc;
+                if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) moves.push({ from: [r, c], to: [nr, nc] });
+              }
+            }
+          } else {
+            const dirs = [];
+            if (type === "R" || type === "Q") dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            if (type === "B" || type === "Q") dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr, nc = c + dc;
+              while (inB(nr, nc)) {
+                if (!board[nr][nc]) moves.push({ from: [r, c], to: [nr, nc] });
+                else { if (board[nr][nc].startsWith(opp)) moves.push({ from: [r, c], to: [nr, nc] }); break; }
+                nr += dr; nc += dc;
+              }
+            }
+          }
+        }
+      }
+      return moves;
+    }
+
+    function applyChessOrCheckersMove(board, move, game) {
+      const nb = cloneBoard(board);
+      const [fr, fc] = move.from;
+      const [tr, tc] = move.to;
+      let piece = nb[fr][fc];
+      nb[fr][fc] = null;
+      if (game === "checkers") {
+        if (move.cap) nb[move.cap[0]][move.cap[1]] = null;
+        if (piece === "wM" && tr === 0) piece = "wK";
+        if (piece === "bM" && tr === 7) piece = "bK";
+      } else {
+        if (piece === "wP" && tr === 0) piece = "wQ";
+        if (piece === "bP" && tr === 7) piece = "bQ";
+      }
+      nb[tr][tc] = piece;
+      return nb;
+    }
+
+    function isKingInCheck(board, side) {
+      const kingCode = side === "white" ? "wK" : "bK";
+      let kr = -1, kc = -1;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c] === kingCode) { kr = r; kc = c; }
+        }
+      }
+      if (kr === -1) return true;
+      const opp = side === "white" ? "black" : "white";
+      return getPseudoChessMoves(board, opp).some(m => m.to[0] === kr && m.to[1] === kc);
+    }
+
+    function getChessCheckersLegal(board, side, game) {
+      if (game === "checkers") return getCheckersMoves(board, side);
+      return getPseudoChessMoves(board, side).filter(m => !isKingInCheck(applyChessOrCheckersMove(board, m, "chess"), side));
+    }
+
+    // =========================================================================
+    // 3. UNO LOGIC
+    // =========================================================================
+    function initUnoSoloState() {
+      const colors = ["red", "yellow", "green", "blue"];
+      const deck = [];
+      for (const c of colors) {
+        deck.push({ c, v: "0" });
+        for (const v of ["1","2","3","4","5","6","7","8","9","skip","rev","+2"]) {
+          deck.push({ c, v }); deck.push({ c, v });
+        }
+      }
+      for (let i = 0; i < 4; i++) {
+        deck.push({ c: "wild", v: "wild" });
+        deck.push({ c: "wild", v: "+4" });
+      }
+      deck.sort(() => Math.random() - 0.5);
+      const wHand = deck.splice(0, 7);
+      const bHand = deck.splice(0, 7);
+      let top = deck.pop();
+      while (top.c === "wild") { deck.unshift(top); top = deck.pop(); }
+      return {
+        deck, discard: [top], currentColor: top.c,
+        hands: { white: wHand, black: bHand },
+        unoCalled: { white: false, black: false },
+        lastAction: `Boshlandi! Ustki karta: ${top.c.toUpperCase()} ${top.v}`
+      };
+    }
+
+    function canPlayUnoCard(card, topCard, currentColor) {
+      if (card.c === "wild") return true;
+      if (card.c === currentColor) return true;
+      if (card.v === topCard.v) return true;
+      return false;
+    }
+
+    function drawFromUnoDeck(uState, side, count) {
+      for (let i = 0; i < count; i++) {
+        if (uState.deck.length === 0 && uState.discard.length > 1) {
+          const top = uState.discard.pop();
+          uState.deck = uState.discard.sort(() => Math.random() - 0.5);
+          uState.discard = [top];
+        }
+        if (uState.deck.length > 0) {
+          uState.hands[side].push(uState.deck.pop());
+        }
+      }
+    }
+
+    function unoCardLabel(v) {
+      if (v === "skip") return "🚫";
+      if (v === "rev") return "🔄";
+      if (v === "wild") return "🌈";
+      return v;
+    }
+
+    async function playUnoCard(idx, chosenColor = null) {
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+      const u = state.gState;
+      const myHand = u.hands[state.mySide];
+      const card = myHand[idx];
+      const top = u.discard[u.discard.length - 1];
+
+      if (!canPlayUnoCard(card, top, u.currentColor)) {
+        showToast("Bu kartani tashlab bo'lmaydi!");
+        return;
+      }
+      if (card.c === "wild" && !chosenColor) {
+        state.pendingWildIdx = idx;
+        renderArena();
+        return;
+      }
+
+      state.pendingWildIdx = null;
+      myHand.splice(idx, 1);
+      u.discard.push(card);
+      u.currentColor = card.c === "wild" ? chosenColor : card.c;
+
+      // UNO! tugmasi tekshiruvi: 1 ta karta qolganda UNO bosilmagan bo'lsa +2 jarima
+      let penaltyText = "";
+      if (myHand.length === 1 && !u.unoCalled[state.mySide]) {
+        drawFromUnoDeck(u, state.mySide, 2);
+        penaltyText = " (UNO! bosilmadi: +2 jarima)";
+      }
+      if (myHand.length !== 1) {
+        u.unoCalled[state.mySide] = false;
+      }
+
+      if (myHand.length === 0) {
+        await finishCurrentGame(state.mySide, "UNO! Barcha kartalar tugadi — G'alaba!");
+        return;
+      }
+
+      const opp = state.mySide === "white" ? "black" : "white";
+      let nextTurn = opp;
+      if (card.v === "+2") {
+        drawFromUnoDeck(u, opp, 2);
+        nextTurn = state.mySide;
+      } else if (card.v === "+4") {
+        drawFromUnoDeck(u, opp, 4);
+        nextTurn = state.mySide;
+      } else if (card.v === "skip" || card.v === "rev") {
+        nextTurn = state.mySide;
+      }
+
+      u.lastAction = `${state.mySide === "white" ? "Oq" : "Qora"} tashladi: ${u.currentColor.toUpperCase()} ${unoCardLabel(card.v)}${penaltyText}`;
+      state.turn = nextTurn;
+      renderArena();
+
+      if (state.soloMode) {
+        if (state.turn === "black") setTimeout(runUnoBotTurn, 650);
+      } else {
+        await pushOnlineMove(null, u, nextTurn);
+      }
+    }
+
+    async function drawUnoCardAction() {
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+      const u = state.gState;
+      drawFromUnoDeck(u, state.mySide, 1);
+      u.unoCalled[state.mySide] = false;
+      const opp = state.mySide === "white" ? "black" : "white";
+      u.lastAction = `${state.mySide === "white" ? "Oq" : "Qora"} 1 ta karta tortdi.`;
+      state.turn = opp;
+      renderArena();
+
+      if (state.soloMode) {
+        setTimeout(runUnoBotTurn, 650);
+      } else {
+        await pushOnlineMove(null, u, opp);
+      }
+    }
+
+    function callUnoShout() {
+      state.gState.unoCalled[state.mySide] = true;
+      showToast("🔔 UNO! E'lon qilindi!");
+      renderArena();
+    }
+
+    function runUnoBotTurn() {
+      if (!state.soloMode || state.turn !== "black") return;
+      const u = state.gState;
+      const hand = u.hands.black;
+      const top = u.discard[u.discard.length - 1];
+      const playableIdx = hand.findIndex(c => canPlayUnoCard(c, top, u.currentColor));
+
+      if (playableIdx !== -1) {
+        const card = hand.splice(playableIdx, 1)[0];
+        u.discard.push(card);
+        u.currentColor = card.c === "wild" ? ["red","yellow","green","blue"][Math.floor(Math.random()*4)] : card.c;
+        if (hand.length === 0) {
+          finishCurrentGame("black", "Bot barcha UNO kartalarini tugatdi!");
+          return;
+        }
+        if (card.v === "+2") { drawFromUnoDeck(u, "white", 2); u.lastAction = "Bot +2 tashladi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
+        if (card.v === "+4") { drawFromUnoDeck(u, "white", 4); u.lastAction = "Bot +4 tashladi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
+        if (card.v === "skip" || card.v === "rev") { u.lastAction = "Bot yurishni o'tkazdi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
+        u.lastAction = `Bot tashladi: ${u.currentColor.toUpperCase()} ${unoCardLabel(card.v)}`;
+      } else {
+        drawFromUnoDeck(u, "black", 1);
+        u.lastAction = "Bot 1 ta karta tortdi.";
+      }
+      state.turn = "white";
+      renderArena();
+    }
+
+    // =========================================================================
+    // 4. TIC-TAC-TOE (3x3) & 5. GOMOKU (9x9) & 7. CONNECT 4 (7x6)
+    // =========================================================================
+    function checkLineWin(board, rows, cols, need, val) {
+      const dirs = [[0,1],[1,0],[1,1],[1,-1]];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (board[r][c] !== val) continue;
+          for (const [dr, dc] of dirs) {
+            let cnt = 1;
+            while (cnt < need) {
+              const nr = r + dr * cnt, nc = c + dc * cnt;
+              if (nr < 0 || nr >= rows || nc < 0 || nc >= cols || board[nr][nc] !== val) break;
+              cnt++;
+            }
+            if (cnt === need) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function isBoardFull(board) {
+      return board.every(row => row.every(cell => cell !== null));
+    }
+
+    async function handleGridPlacement(r, c) {
+      const game = state.soloMode ? state.selectedGame : state.match.game;
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+
+      if (game === "connect4") {
+        // Pastki bo'sh katakni topish
+        let targetR = -1;
+        for (let row = 5; row >= 0; row--) {
+          if (!state.board[row][c]) { targetR = row; break; }
+        }
+        if (targetR === -1) return;
+        state.board[targetR][c] = state.mySide;
+      } else {
+        if (state.board[r][c]) return;
+        state.board[r][c] = state.mySide;
+      }
+
+      const rows = game === "tictactoe" ? 3 : (game === "gomoku" ? 9 : 6);
+      const cols = game === "tictactoe" ? 3 : (game === "gomoku" ? 9 : 7);
+      const need = game === "tictactoe" ? 3 : (game === "gomoku" ? 5 : 4);
+
+      if (checkLineWin(state.board, rows, cols, need, state.mySide)) {
+        renderArena();
+        await finishCurrentGame(state.mySide, "Ajoyib g'alaba!");
+        return;
+      }
+      if (isBoardFull(state.board)) {
+        renderArena();
+        await finishCurrentGame("draw", "Doska to'ldi — Durang!");
+        return;
+      }
+
+      const opp = state.mySide === "white" ? "black" : "white";
+      state.turn = opp;
+      renderArena();
+
+      if (state.soloMode) {
+        setTimeout(() => {
+          const empty = [];
+          if (game === "connect4") {
+            for (let col = 0; col < 7; col++) {
+              for (let row = 5; row >= 0; row--) {
+                if (!state.board[row][col]) { empty.push([row, col]); break; }
+              }
+            }
+          } else {
+            for (let rr = 0; rr < rows; rr++) {
+              for (let cc = 0; cc < cols; cc++) {
+                if (!state.board[rr][cc]) empty.push([rr, cc]);
+              }
+            }
+          }
+          if (empty.length > 0) {
+            const [br, bc] = empty[Math.floor(Math.random() * empty.length)];
+            state.board[br][bc] = "black";
+            if (checkLineWin(state.board, rows, cols, need, "black")) {
+              renderArena();
+              finishCurrentGame("black", "Bot g'alaba qozondi!");
+              return;
+            }
+            if (isBoardFull(state.board)) {
+              renderArena();
+              finishCurrentGame("draw", "Durang!");
+              return;
+            }
+            state.turn = "white";
+            renderArena();
+          }
+        }, 380);
+      } else {
+        await pushOnlineMove(state.board, null, opp);
+      }
+    }
+
+    // =========================================================================
+    // 6. BATTLESHIP (DENGIZ JANGI 8x8)
+    // =========================================================================
+    function initBattleshipSolo() {
+      const gen = () => {
+        const g = Array.from({ length: 8 }, () => Array(8).fill(0));
+        let sid = 1;
+        for (const len of [3, 2, 2, 1, 1, 1]) {
+          for (let tries = 0; tries < 200; tries++) {
+            const h = Math.random() < 0.5;
+            const r = Math.floor(Math.random() * (h ? 8 : 9 - len));
+            const c = Math.floor(Math.random() * (h ? 9 - len : 8));
+            const coords = Array.from({ length: len }, (_, i) => h ? [r, c + i] : [r + i, c]);
+            let ok = true;
+            for (const [cr, cc] of coords) {
+              for (let dr = -1; dr <= 1; dr++) {
+                for (let dc = -1; dc <= 1; dc++) {
+                  const nr = cr + dr, nc = cc + dc;
+                  if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && g[nr][nc] !== 0) ok = false;
+                }
+              }
+            }
+            if (ok) {
+              coords.forEach(([cr, cc]) => g[cr][cc] = sid);
+              sid++;
+              break;
+            }
+          }
+        }
+        return g;
+      };
+      return {
+        fleets: { white: gen(), black: gen() },
+        shots: {
+          white: Array.from({ length: 8 }, () => Array(8).fill(0)),
+          black: Array.from({ length: 8 }, () => Array(8).fill(0))
+        },
+        lastAction: "Raqib hududiga o'q uzing!"
+      };
+    }
+
+    function allShipsSunk(fleet, shots) {
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (fleet[r][c] > 0 && shots[r][c] !== 2) return false;
+        }
+      }
+      return true;
+    }
+
+    async function fireBattleship(r, c) {
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+      const bs = state.gState;
+      const opp = state.mySide === "white" ? "black" : "white";
+      if (bs.shots[state.mySide][r][c] !== 0) return;
+
+      const hit = bs.fleets[opp][r][c] > 0;
+      bs.shots[state.mySide][r][c] = hit ? 2 : 1;
+      bs.lastAction = hit ? "💥 Aniq zarba! Yana o'q uzing!" : "💧 Suvga tegdi. Navbat raqibda.";
+
+      if (allShipsSunk(bs.fleets[opp], bs.shots[state.mySide])) {
+        renderArena();
+        await finishCurrentGame(state.mySide, "Barcha dushman kemalari cho'ktirildi!");
+        return;
+      }
+
+      const nextTurn = hit ? state.mySide : opp;
+      state.turn = nextTurn;
+      renderArena();
+
+      if (state.soloMode) {
+        if (nextTurn === "black") setTimeout(runBattleshipBot, 500);
+      } else {
+        await pushOnlineMove(null, bs, nextTurn);
+      }
+    }
+
+    function runBattleshipBot() {
+      if (!state.soloMode || state.turn !== "black") return;
+      const bs = state.gState;
+      const targets = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (bs.shots.black[r][c] === 0) targets.push([r, c]);
+        }
+      }
+      if (!targets.length) return;
+      const [r, c] = targets[Math.floor(Math.random() * targets.length)];
+      const hit = bs.fleets.white[r][c] > 0;
+      bs.shots.black[r][c] = hit ? 2 : 1;
+      if (allShipsSunk(bs.fleets.white, bs.shots.black)) {
+        renderArena();
+        finishCurrentGame("black", "Bot barcha kemalaringizni cho'ktirdi!");
+        return;
+      }
+      if (hit) {
+        bs.lastAction = "💥 Bot kemangizga tegdi!";
+        renderArena();
+        setTimeout(runBattleshipBot, 500);
+      } else {
+        bs.lastAction = "💧 Bot xato otdi. Sizning navbatingiz!";
+        state.turn = "white";
+        renderArena();
+      }
+    }
+
+    // =========================================================================
+    // 8. REVERSI (OTHELLO 8x8)
+    // =========================================================================
+    function initReversiBoard() {
+      const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+      b[3][3] = "white"; b[4][4] = "white";
+      b[3][4] = "black"; b[4][3] = "black";
+      return b;
+    }
+
+    function getReversiFlips(board, r, c, side) {
+      if (board[r][c] !== null) return [];
+      const opp = side === "white" ? "black" : "white";
+      const flips = [];
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const line = [];
+          let nr = r + dr, nc = c + dc;
+          while (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr][nc] === opp) {
+            line.push([nr, nc]);
+            nr += dr; nc += dc;
+          }
+          if (line.length > 0 && nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && board[nr][nc] === side) {
+            flips.push(...line);
+          }
+        }
+      }
+      return flips;
+    }
+
+    function getReversiValidMoves(board, side) {
+      const moves = [];
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const f = getReversiFlips(board, r, c, side);
+          if (f.length > 0) moves.push({ r, c, flips: f });
+        }
+      }
+      return moves;
+    }
+
+    async function handleReversiClick(r, c) {
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+      const flips = getReversiFlips(state.board, r, c, state.mySide);
+      if (!flips.length) return;
+
+      state.board[r][c] = state.mySide;
+      flips.forEach(([fr, fc]) => state.board[fr][fc] = state.mySide);
+
+      const opp = state.mySide === "white" ? "black" : "white";
+      const oppMoves = getReversiValidMoves(state.board, opp);
+      const myMoves = getReversiValidMoves(state.board, state.mySide);
+
+      if (oppMoves.length === 0 && myMoves.length === 0) {
+        let wCnt = 0, bCnt = 0;
+        state.board.forEach(row => row.forEach(v => { if (v === "white") wCnt++; if (v === "black") bCnt++; }));
+        const winner = wCnt > bCnt ? "white" : (bCnt > wCnt ? "black" : "draw");
+        renderArena();
+        await finishCurrentGame(winner, `Hisob — Oq: ${wCnt}, Qora: ${bCnt}`);
+        return;
+      }
+
+      const nextTurn = oppMoves.length > 0 ? opp : state.mySide;
+      state.turn = nextTurn;
+      renderArena();
+
+      if (state.soloMode) {
+        if (nextTurn === "black") setTimeout(runReversiBot, 450);
+      } else {
+        await pushOnlineMove(state.board, null, nextTurn);
+      }
+    }
+
+    function runReversiBot() {
+      if (!state.soloMode || state.turn !== "black") return;
+      const moves = getReversiValidMoves(state.board, "black");
+      if (moves.length > 0) {
+        moves.sort((a, b) => b.flips.length - a.flips.length);
+        const pick = moves[0];
+        state.board[pick.r][pick.c] = "black";
+        pick.flips.forEach(([fr, fc]) => state.board[fr][fc] = "black");
+      }
+      const wMoves = getReversiValidMoves(state.board, "white");
+      const bMoves = getReversiValidMoves(state.board, "black");
+      if (wMoves.length === 0 && bMoves.length === 0) {
+        let wCnt = 0, bCnt = 0;
+        state.board.forEach(row => row.forEach(v => { if (v === "white") wCnt++; if (v === "black") bCnt++; }));
+        renderArena();
+        finishCurrentGame(wCnt >= bCnt ? "white" : "black", `Hisob — Oq: ${wCnt}, Qora: ${bCnt}`);
+        return;
+      }
+      if (wMoves.length > 0) {
+        state.turn = "white";
+        renderArena();
+      } else {
+        renderArena();
+        setTimeout(runReversiBot, 450);
+      }
+    }
+
+    // =========================================================================
+    // 9. 2048 & 10. SAPYOR (MINESWEEPER)
+    // =========================================================================
+    function init2048() {
+      const b = Array.from({ length: 4 }, () => Array(4).fill(0));
+      state.g2048Score = 0;
+      add2048Tile(b); add2048Tile(b);
+      return b;
+    }
+
+    function add2048Tile(b) {
+      const empty = [];
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (!b[r][c]) empty.push([r, c]);
+      if (empty.length) {
+        const [r, c] = empty[Math.floor(Math.random() * empty.length)];
+        b[r][c] = Math.random() < 0.9 ? 2 : 4;
+      }
+    }
+
+    function move2048(dir) {
+      const b = cloneBoard(state.board);
+      let moved = false;
+      const slide = (arr) => {
+        const nums = arr.filter(x => x !== 0);
+        for (let i = 0; i < nums.length - 1; i++) {
+          if (nums[i] === nums[i + 1]) {
+            nums[i] *= 2;
+            state.g2048Score += nums[i];
+            nums[i + 1] = 0;
+          }
+        }
+        const res = nums.filter(x => x !== 0);
+        while (res.length < 4) res.push(0);
+        return res;
+      };
+
+      for (let i = 0; i < 4; i++) {
+        let line = [];
+        for (let j = 0; j < 4; j++) {
+          if (dir === "left") line.push(b[i][j]);
+          if (dir === "right") line.push(b[i][3 - j]);
+          if (dir === "up") line.push(b[j][i]);
+          if (dir === "down") line.push(b[3 - j][i]);
+        }
+        const merged = slide(line);
+        for (let j = 0; j < 4; j++) {
+          const val = merged[j];
+          if (dir === "left") { if (b[i][j] !== val) moved = true; b[i][j] = val; }
+          if (dir === "right") { if (b[i][3 - j] !== val) moved = true; b[i][3 - j] = val; }
+          if (dir === "up") { if (b[j][i] !== val) moved = true; b[j][i] = val; }
+          if (dir === "down") { if (b[3 - j][i] !== val) moved = true; b[3 - j][i] = val; }
+        }
+      }
+      if (moved) {
+        add2048Tile(b);
+        state.board = b;
+        renderArena();
+      }
+    }
+
+    async function save2048Result() {
+      const pts = Math.min(35, Math.floor(state.g2048Score / 100));
+      const eloBonus = state.g2048Score >= 2048 ? 10 : (state.g2048Score >= 1024 ? 5 : 0);
+      if (pts > 0) {
+        await fetch("/api/solo_score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: tgUser.id, points: pts, elo_bonus: eloBonus })
+        });
+        showToast(`Natija saqlandi: +${pts} reyting ball!`);
+        await syncState();
+      } else {
+        showToast("Ball yozish uchun kamida 100 ochko to'plang.");
+      }
+    }
+
+    function initMinesweeper() {
+      const mines = Array.from({ length: 8 }, () => Array(8).fill(false));
+      const open = Array.from({ length: 8 }, () => Array(8).fill(false));
+      const flag = Array.from({ length: 8 }, () => Array(8).fill(false));
+      let placed = 0;
+      while (placed < 10) {
+        const r = Math.floor(Math.random() * 8), c = Math.floor(Math.random() * 8);
+        if (!mines[r][c]) { mines[r][c] = true; placed++; }
+      }
+      state.msFlagMode = false;
+      return { mines, open, flag, over: false, won: false };
+    }
+
+    function countAdjacentMines(mines, r, c) {
+      let cnt = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          const nr = r + dr, nc = c + dc;
+          if (nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && mines[nr][nc]) cnt++;
+        }
+      }
+      return cnt;
+    }
+
+    async function clickMinesweeper(r, c) {
+      const ms = state.gState;
+      if (ms.over) return;
+      if (state.msFlagMode) {
+        if (!ms.open[r][c]) ms.flag[r][c] = !ms.flag[r][c];
+        renderArena();
+        return;
+      }
+      if (ms.flag[r][c] || ms.open[r][c]) return;
+
+      if (ms.mines[r][c]) {
+        ms.over = true;
+        for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) if (ms.mines[rr][cc]) ms.open[rr][cc] = true;
+        renderArena();
+        showToast("💥 Mina portladi! Qayta urinib ko'ring.");
+        return;
+      }
+
+      const flood = (rr, cc) => {
+        if (rr < 0 || rr >= 8 || cc < 0 || cc >= 8 || ms.open[rr][cc] || ms.flag[rr][cc]) return;
+        ms.open[rr][cc] = true;
+        if (countAdjacentMines(ms.mines, rr, cc) === 0) {
+          for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) flood(rr + dr, cc + dc);
+        }
+      };
+      flood(r, c);
+
+      let closedSafe = 0;
+      for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) if (!ms.mines[rr][cc] && !ms.open[rr][cc]) closedSafe++;
+      if (closedSafe === 0) {
+        ms.over = true; ms.won = true;
+        renderArena();
+        await fetch("/api/solo_score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user_id: tgUser.id, points: 15, elo_bonus: 5 })
+        });
+        showToast("🎉 Sapyor g'alabasi! +15 ball va +5 Elo!");
+        await syncState();
+        return;
+      }
+      renderArena();
+    }
+
+    // =========================================================================
+    // UNIVERSAL ARENA RENDERER
+    // =========================================================================
+    const CHESS_GLYPHS = {
+      wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
+      bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
+    };
+
+    function renderArena() {
+      const arena = document.getElementById("game-arena");
+      const sub = document.getElementById("sub-status");
+      const ctrls = document.getElementById("game-controls");
+      const game = state.soloMode ? state.selectedGame : (state.match ? state.match.game : null);
+
+      if (!game) {
+        arena.innerHTML = `<p class="p-meta" style="margin-top:20px;">O'yinlar bo'limidan biror o'yinni tanlang.</p>`;
+        sub.style.display = "none";
+        ctrls.style.display = "none";
+        return;
+      }
+
+      const isSoloOnly = (game === "2048" || game === "minesweeper");
+      ctrls.style.display = isSoloOnly ? "none" : "flex";
+
+      if (!isSoloOnly) {
+        document.getElementById("turn-indicator").textContent =
+          state.turn === state.mySide ? "🟢 Sizning navbatingiz" : "⏳ Raqib navbati";
+      } else {
+        document.getElementById("turn-indicator").textContent = "🎯 Rekord rejimi";
+      }
+
+      // 1 & 2: CHESS / CHECKERS
+      if (game === "chess" || game === "checkers") {
+        sub.style.display = "none";
+        const flip = (!state.soloMode && state.mySide === "black");
+        let html = `<div class="board-8">`;
+        for (let vr = 0; vr < 8; vr++) {
+          for (let vc = 0; vc < 8; vc++) {
+            const r = flip ? 7 - vr : vr;
+            const c = flip ? 7 - vc : vc;
+            const isLight = (r + c) % 2 === 0;
+            const isSel = state.selectedSq && state.selectedSq[0] === r && state.selectedSq[1] === c;
+            const isHint = state.validMoves.some(m => m.to[0] === r && m.to[1] === c);
+            const piece = state.board[r][c];
+            let pHtml = "";
+            if (piece) {
+              if (game === "chess") {
+                pHtml = `<span class="chess-piece ${piece.startsWith('w') ? 'chess-w' : 'chess-b'}">${CHESS_GLYPHS[piece]}</span>`;
+              } else {
+                pHtml = `<div class="chk-piece ${piece.startsWith('w') ? 'chk-w' : 'chk-b'}">${piece.endsWith('K') ? '👑' : ''}</div>`;
+              }
+            }
+            html += `<div class="sq ${isLight ? 'light' : 'dark'} ${isSel ? 'sel' : ''} ${isHint ? 'hint' : ''}" onclick="onChessCheckersClick(${r},${c})">${pHtml}</div>`;
+          }
+        }
+        arena.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // 3: UNO
+      if (game === "uno") {
+        const u = state.gState;
+        const opp = state.mySide === "white" ? "black" : "white";
+        const myHand = u.hands[state.mySide];
+        const oppCount = u.hands[opp].length;
+        const top = u.discard[u.discard.length - 1];
+        sub.style.display = "block";
+        sub.textContent = u.lastAction || "UNO o'yini";
+
+        let pickerHtml = "";
+        if (state.pendingWildIdx !== null) {
+          pickerHtml = `
+            <div style="text-align:center;">
+              <div style="font-size:11px; margin-bottom:5px;">Rang tanlang:</div>
+              <div class="color-picker">
+                <div class="color-dot uno-red" onclick="playUnoCard(${state.pendingWildIdx}, 'red')"></div>
+                <div class="color-dot uno-yellow" onclick="playUnoCard(${state.pendingWildIdx}, 'yellow')"></div>
+                <div class="color-dot uno-green" onclick="playUnoCard(${state.pendingWildIdx}, 'green')"></div>
+                <div class="color-dot uno-blue" onclick="playUnoCard(${state.pendingWildIdx}, 'blue')"></div>
+              </div>
+            </div>`;
+        }
+
+        const myTurn = state.soloMode ? state.turn === "white" : state.turn === state.mySide;
+        const handHtml = myHand.map((card, i) => {
+          const ok = myTurn && canPlayUnoCard(card, top, u.currentColor);
+          return `<div class="uno-card sm uno-${card.c} ${ok ? 'playable' : ''}" onclick="playUnoCard(${i})">${unoCardLabel(card.v)}</div>`;
+        }).join("");
+
+        arena.innerHTML = `
+          <div class="uno-table">
+            <div style="font-size:12px; color:var(--muted);">Raqib kartalari: <strong>${oppCount} ta</strong> ${oppCount === 1 ? '🔥 UNO!' : ''}</div>
+            <div class="uno-center">
+              <div class="uno-card uno-back" onclick="drawUnoCardAction()">+1<br/>TORTISH</div>
+              <div class="uno-card uno-${u.currentColor}">${unoCardLabel(top.v)}</div>
+            </div>
+            ${pickerHtml}
+            <div style="display:flex; gap:8px;">
+              <button class="btn-amber btn" onclick="callUnoShout()">🔔 UNO! deyish</button>
+            </div>
+            <div style="font-size:11px; color:var(--muted);">Sizning kartalaringiz (${myHand.length} ta):</div>
+            <div class="uno-hand">${handHtml}</div>
+          </div>`;
+        return;
+      }
+
+      // 4: TIC-TAC-TOE
+      if (game === "tictactoe") {
+        sub.style.display = "none";
+        let html = `<div class="ttt-grid">`;
+        for (let r = 0; r < 3; r++) {
+          for (let c = 0; c < 3; c++) {
+            const v = state.board[r][c];
+            const sym = v === "white" ? `<span style="color:#38bdf8">✕</span>` : (v === "black" ? `<span style="color:#f43f5e">◯</span>` : "");
+            html += `<div class="ttt-cell" onclick="handleGridPlacement(${r},${c})">${sym}</div>`;
+          }
+        }
+        arena.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // 5: GOMOKU 9x9
+      if (game === "gomoku") {
+        sub.style.display = "block";
+        sub.textContent = "Ketma-ket 5 ta tosh tergan g'olib bo'ladi!";
+        let html = `<div class="gomoku-grid">`;
+        for (let r = 0; r < 9; r++) {
+          for (let c = 0; c < 9; c++) {
+            const v = state.board[r][c];
+            const st = v ? `<div class="stone ${v === 'white' ? 'stone-w' : 'stone-b'}"></div>` : "";
+            html += `<div class="gomoku-cell" onclick="handleGridPlacement(${r},${c})">${st}</div>`;
+          }
+        }
+        arena.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // 6: BATTLESHIP 8x8
+      if (game === "battleship") {
+        const bs = state.gState;
+        const opp = state.mySide === "white" ? "black" : "white";
+        sub.style.display = "block";
+        sub.textContent = bs.lastAction || "Dushman hududiga o'q uzing!";
+
+        let enemyHtml = `<div class="bs-grid">`;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const s = bs.shots[state.mySide][r][c];
+            const cls = s === 2 ? "hit" : (s === 1 ? "miss" : "");
+            const txt = s === 2 ? "💥" : (s === 1 ? "•" : "");
+            enemyHtml += `<div class="bs-cell ${cls}" onclick="fireBattleship(${r},${c})">${txt}</div>`;
+          }
+        }
+        enemyHtml += `</div>`;
+
+        let myHtml = `<div class="bs-grid small">`;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const hasShip = bs.fleets[state.mySide][r][c] > 0;
+            const oppShot = bs.shots[opp][r][c];
+            const cls = oppShot === 2 ? "hit" : (hasShip ? "ship" : (oppShot === 1 ? "miss" : ""));
+            const txt = oppShot === 2 ? "🔥" : (oppShot === 1 ? "•" : "");
+            myHtml += `<div class="bs-cell ${cls}">${txt}</div>`;
+          }
+        }
+        myHtml += `</div>`;
+
+        arena.innerHTML = `
+          <div class="bs-wrap">
+            <div style="font-size:11px; color:var(--muted);">🎯 Raqib hududi (zarba berish uchun bosing)</div>
+            ${enemyHtml}
+            <div style="font-size:11px; color:var(--muted);">🛡 Sizning kemalaringiz</div>
+            ${myHtml}
+          </div>`;
+        return;
+      }
+
+      // 7: CONNECT 4 (7x6)
+      if (game === "connect4") {
+        sub.style.display = "block";
+        sub.textContent = "Ustunni bosing — 4 ta sharni ketma-ket tizing!";
+        let html = `<div class="c4-grid">`;
+        for (let r = 0; r < 6; r++) {
+          for (let c = 0; c < 7; c++) {
+            const v = state.board[r][c];
+            const cls = v === "white" ? "w" : (v === "black" ? "b" : "");
+            html += `<div class="c4-cell ${cls}" onclick="handleGridPlacement(${r},${c})"></div>`;
+          }
+        }
+        arena.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // 8: REVERSI 8x8
+      if (game === "reversi") {
+        let wCnt = 0, bCnt = 0;
+        state.board.forEach(row => row.forEach(v => { if (v === "white") wCnt++; if (v === "black") bCnt++; }));
+        sub.style.display = "block";
+        sub.textContent = `⚪ Oq: ${wCnt}  |  ⚫ Qora: ${bCnt}`;
+        const legal = getReversiValidMoves(state.board, state.mySide);
+        let html = `<div class="board-8">`;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const v = state.board[r][c];
+            const isHint = (state.turn === state.mySide) && legal.some(m => m.r === r && m.c === c);
+            const st = v ? `<div class="stone ${v === 'white' ? 'stone-w' : 'stone-b'}"></div>` : "";
+            html += `<div class="sq dark ${isHint ? 'hint' : ''}" onclick="handleReversiClick(${r},${c})">${st}</div>`;
+          }
+        }
+        arena.innerHTML = html + `</div>`;
+        return;
+      }
+
+      // 9: 2048
+      if (game === "2048") {
+        sub.style.display = "block";
+        sub.innerHTML = `Ochko: <strong>${state.g2048Score}</strong>`;
+        const colors = { 0:"#1e293b", 2:"#334155", 4:"#475569", 8:"#d97706", 16:"#ea580c", 32:"#dc2626", 64:"#b91c1c", 128:"#0284c7", 256:"#2563eb", 512:"#7c3aed", 1024:"#16a34a", 2048:"#eab308" };
+        let html = `<div class="g2048-grid">`;
+        for (let r = 0; r < 4; r++) {
+          for (let c = 0; c < 4; c++) {
+            const v = state.board[r][c];
+            const bg = colors[v] || "#f59e0b";
+            html += `<div class="g2048-cell" style="background:${bg}">${v || ""}</div>`;
+          }
+        }
+        html += `</div>
+          <div class="dpad">
+            <div></div><button onclick="move2048('up')">⬆️</button><div></div>
+            <button onclick="move2048('left')">⬅️</button><button onclick="move2048('down')">⬇️</button><button onclick="move2048('right')">➡️</button>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:10px; width:100%;">
+            <button class="btn" style="flex:1; padding:10px;" onclick="save2048Result()">💾 Natijani reytingga yozish</button>
+            <button class="btn btn-secondary" style="padding:10px;" onclick="startSoloMatch()">🔄 Qayta</button>
+          </div>`;
+        arena.innerHTML = html;
+        return;
+      }
+
+      // 10: MINESWEEPER
+      if (game === "minesweeper") {
+        const ms = state.gState;
+        sub.style.display = "block";
+        sub.textContent = "10 ta minani topmasdan barcha kataklarni oching!";
+        let html = `<div class="ms-grid">`;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const isOpen = ms.open[r][c];
+            const isFlag = ms.flag[r][c];
+            const isMine = ms.mines[r][c];
+            let cls = isOpen ? (isMine ? "open mine" : "open") : "";
+            let txt = "";
+            if (isOpen) txt = isMine ? "💣" : (countAdjacentMines(ms.mines, r, c) || "");
+            else if (isFlag) txt = "🚩";
+            html += `<div class="ms-cell ${cls}" onclick="clickMinesweeper(${r},${c})">${txt}</div>`;
+          }
+        }
+        html += `</div>
+          <div style="display:flex; gap:8px; margin-top:10px; width:100%;">
+            <button class="btn ${state.msFlagMode ? 'btn-amber' : 'btn-secondary'}" style="flex:1; padding:10px;" onclick="state.msFlagMode=!state.msFlagMode; renderArena();">
+              ${state.msFlagMode ? "🚩 Bayroq rejimi: YOQILGAN" : "⛏ Ochish rejimi (Bayroqqa o'tish)"}
+            </button>
+            <button class="btn btn-secondary" style="padding:10px;" onclick="startSoloMatch()">🔄 Yangi</button>
+          </div>`;
+        arena.innerHTML = html;
+      }
+    }
+
+    async function onChessCheckersClick(r, c) {
+      if (!state.board) return;
+      if (!state.soloMode && state.turn !== state.mySide) {
+        showToast("Hozir raqibning navbati!");
+        return;
+      }
+      const game = state.soloMode ? state.selectedGame : state.match.game;
+      const move = state.validMoves.find(m => m.to[0] === r && m.to[1] === c);
+
+      if (move) {
+        state.board = applyChessOrCheckersMove(state.board, move, game);
+        state.selectedSq = null;
+        state.validMoves = [];
+        const nextTurn = state.turn === "white" ? "black" : "white";
+        state.turn = nextTurn;
+        renderArena();
+
+        if (getChessCheckersLegal(state.board, nextTurn, game).length === 0) {
+          await finishCurrentGame(state.mySide, "Ajoyib g'alaba!");
+          return;
+        }
+
+        if (state.soloMode) {
+          setTimeout(() => {
+            const aiMoves = getChessCheckersLegal(state.board, "black", game);
+            if (aiMoves.length > 0) {
+              const pick = aiMoves[Math.floor(Math.random() * aiMoves.length)];
+              state.board = applyChessOrCheckersMove(state.board, pick, game);
+              state.turn = "white";
+              renderArena();
+              if (getChessCheckersLegal(state.board, "white", game).length === 0) {
+                finishCurrentGame("black", "Bot yutdi!");
+              }
+            }
+          }, 420);
+        } else {
+          await pushOnlineMove(state.board, null, nextTurn);
+        }
+        return;
+      }
+
+      const piece = state.board[r][c];
+      const prefix = state.mySide === "white" ? "w" : "b";
+      if (piece && piece.startsWith(prefix)) {
+        const allLegal = getChessCheckersLegal(state.board, state.mySide, game);
+        state.selectedSq = [r, c];
+        state.validMoves = allLegal.filter(m => m.from[0] === r && m.from[1] === c);
+      } else {
+        state.selectedSq = null;
+        state.validMoves = [];
+      }
+      renderArena();
+    }
+
+    async function pushOnlineMove(board, gState, nextTurn) {
+      await fetch("/api/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          match_id: state.match.id,
+          user_id: tgUser.id,
+          board: board,
+          state: gState,
+          next_turn: nextTurn
+        })
+      });
+    }
+
+    function startSoloMatch() {
+      const g = state.selectedGame;
+      const gObj = GAMES.find(x => x.id === g);
+      state.soloMode = true;
+      state.match = null;
+      state.mySide = "white";
+      state.turn = "white";
+      state.selectedSq = null;
+      state.validMoves = [];
+      state.pendingWildIdx = null;
+      state.board = null;
+      state.gState = null;
+
+      if (g === "chess") state.board = initChessBoard();
+      else if (g === "checkers") state.board = initCheckersBoard();
+      else if (g === "uno") state.gState = initUnoSoloState();
+      else if (g === "tictactoe") state.board = Array.from({ length: 3 }, () => Array(3).fill(null));
+      else if (g === "gomoku") state.board = Array.from({ length: 9 }, () => Array(9).fill(null));
+      else if (g === "battleship") state.gState = initBattleshipSolo();
+      else if (g === "connect4") state.board = Array.from({ length: 6 }, () => Array(7).fill(null));
+      else if (g === "reversi") state.board = initReversiBoard();
+      else if (g === "2048") state.board = init2048();
+      else if (g === "minesweeper") state.gState = initMinesweeper();
+
+      document.getElementById("match-title").textContent = `${gObj.ico} ${gObj.name} (Mashq)`;
+      switchTab("board");
+      renderArena();
+    }
+
+    async function invitePlayer(targetId) {
+      const res = await fetch("/api/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          from_id: tgUser.id,
+          to_id: targetId,
+          game: state.selectedGame
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Taklif yuborilmadi");
+        return;
+      }
+      showToast("Taklif yuborildi! O'yin boshlandi.");
+      await syncState();
+    }
+
+    async function finishCurrentGame(winnerSide, msg) {
+      showToast(msg || "O'yin yakunlandi!");
+      if (!state.soloMode && state.match) {
+        await fetch("/api/finish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ match_id: state.match.id, winner: winnerSide })
+        });
+      }
+      state.soloMode = false;
+      state.match = null;
+      state.board = null;
+      state.gState = null;
+      switchTab("lobby");
+      await syncState();
+    }
+
+    async function resignMatch() {
+      const winner = state.mySide === "white" ? "black" : "white";
+      await finishCurrentGame(winner, "Siz taslim bo'ldingiz.");
+    }
+
+    async function offerDraw() {
+      await finishCurrentGame("draw", "O'yin durang bilan yakunlandi!");
+    }
+
+    function showLb(tab) {
+      state.lbTab = tab;
+      ["elo", "daily", "weekly"].forEach(k => {
+        document.getElementById("lb-btn-" + k).classList.toggle("selected", k === tab);
+      });
+      const list = state.leaderboards[tab] || [];
+      const el = document.getElementById("lb-list");
+      if (!list.length) {
+        el.innerHTML = `<p class="p-meta">Hozircha natijalar yo'q.</p>`;
+        return;
+      }
+      el.innerHTML = list.map((item, idx) => `
+        <div class="player-row">
+          <div>
+            <strong>${idx + 1}. ${item.name}</strong>
+            <div class="p-meta">${item.group}</div>
+          </div>
+          <div style="font-weight:800; color:var(--accent);">${item.score} ${tab === 'elo' ? 'Elo' : 'ball'}</div>
+        </div>
+      `).join("");
+    }
+
+    async function syncState() {
+      try {
+        const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ");
+        const url = `/api/state?user_id=${tgUser.id}&name=${encodeURIComponent(fullName)}&username=${encodeURIComponent(tgUser.username || "")}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        state.me = data.me;
+        state.players = data.players || [];
+        state.leaderboards = data.leaderboards || { elo: [], daily: [], weekly: [] };
+
+        if (state.me) {
+          document.getElementById("ui-name").textContent = state.me.name;
+          document.getElementById("ui-group").textContent = "Guruh: " + (state.me.group || "Tanlanmagan");
+          document.getElementById("ui-elo").textContent = state.me.elo + " Elo";
+        }
+
+        const myBusy = Boolean(state.me && state.me.active_match);
+        const others = state.players.filter(p => String(p.id) !== String(tgUser.id));
+        const pList = document.getElementById("players-list");
+        if (!others.length) {
+          pList.innerHTML = `<p class="p-meta">Hali boshqa talabalar kirmagan. Ularga bot havolasini yuboring!</p>`;
+        } else {
+          pList.innerHTML = others.map(p => {
+            const dot = p.busy ? "dot-busy" : (p.online ? "dot-on" : "dot-off");
+            const st = p.busy ? "O'yinda band" : (p.online ? "Onlayn" : "Oflayn");
+            const disabled = (myBusy || p.busy) ? "disabled" : "";
+            const btnText = p.busy ? "Band" : "Taklif";
+            return `
+              <div class="player-row">
+                <div>
+                  <strong>${p.name}</strong> <span class="p-meta">(${p.elo} Elo)</span>
+                  <div class="p-meta"><span class="status-dot ${dot}"></span>${p.group} • ${st}</div>
+                </div>
+                <button class="btn" ${disabled} onclick="invitePlayer('${p.id}')">${btnText}</button>
+              </div>
+            `;
+          }).join("");
+        }
+
+        showLb(state.lbTab);
+
+        if (data.active_match && data.active_match.status === "active") {
+          const m = data.active_match;
+          const isNew = !state.match || state.match.id !== m.id;
+          state.soloMode = false;
+          state.match = m;
+          state.mySide = String(m.white) === String(tgUser.id) ? "white" : "black";
+          state.turn = m.turn;
+
+          if (m.game === "uno" || m.game === "battleship") {
+            state.gState = m.state;
+          } else if (!m.board) {
+            if (m.game === "chess") state.board = initChessBoard();
+            else if (m.game === "checkers") state.board = initCheckersBoard();
+            else if (m.game === "tictactoe") state.board = Array.from({ length: 3 }, () => Array(3).fill(null));
+            else if (m.game === "gomoku") state.board = Array.from({ length: 9 }, () => Array(9).fill(null));
+            else if (m.game === "connect4") state.board = Array.from({ length: 6 }, () => Array(7).fill(null));
+            else if (m.game === "reversi") state.board = initReversiBoard();
+          } else {
+            state.board = m.board;
+          }
+
+          const gObj = GAMES.find(x => x.id === m.game) || { ico: "🎮", name: m.game };
+          document.getElementById("match-title").textContent = `${gObj.ico} ${gObj.name}: ${m.white_name} vs ${m.black_name}`;
+          if (isNew) switchTab("board");
+          renderArena();
+        } else if (!state.soloMode && state.match) {
+          showToast("O'yin yakunlandi!");
+          state.match = null;
+          state.board = null;
+          state.gState = null;
+          switchTab("lobby");
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    renderCatalog();
+    applyTheme(localStorage.getItem("board_theme") || "wood");
+    syncState();
+    setInterval(syncState, 2500);
+  </script>
+</body>
+</html>
