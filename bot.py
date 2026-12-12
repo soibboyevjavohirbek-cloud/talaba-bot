@@ -107,8 +107,10 @@ def load_data() -> dict:
 
 def save_data(data: dict) -> None:
     try:
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
+        tmp_file = DATA_FILE.with_suffix(".tmp")
+        with open(tmp_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+        os.replace(tmp_file, DATA_FILE)
     except Exception as e:
         logger.error(f"JSON yozishda xatolik: {e}")
 
@@ -119,6 +121,8 @@ DB = load_data()
 def touch_user(user_id: int, full_name: str = "", username: str = "", group: str = None) -> dict:
     uid = str(user_id)
     ts = int(time.time())
+    dirty = False
+
     if uid not in DB["users"]:
         DB["users"][uid] = {
             "id": user_id,
@@ -137,23 +141,32 @@ def touch_user(user_id: int, full_name: str = "", username: str = "", group: str
             "registered_at": ts,
             "last_active": ts,
         }
+        dirty = True
     else:
         u = DB["users"][uid]
-        if full_name:
+        if full_name and u.get("name") != full_name:
             u["name"] = full_name
-        if username is not None:
+            dirty = True
+        if username and u.get("username") != username:
             u["username"] = username
-        if group:
+            dirty = True
+        if group and u.get("group") != group:
             u["group"] = group
-        u["last_active"] = ts
+            dirty = True
+        if ts - u.get("last_active", 0) >= 30:
+            u["last_active"] = ts
+            dirty = True
         if u.get("daily_key") != day_key():
             u["daily_key"] = day_key()
             u["daily_pts"] = 0
+            dirty = True
         if u.get("weekly_key") != week_key():
             u["weekly_key"] = week_key()
             u["weekly_pts"] = 0
+            dirty = True
 
-    save_data(DB)
+    if dirty:
+        save_data(DB)
     return DB["users"][uid]
 
 
@@ -162,7 +175,7 @@ def cleanup_stale() -> None:
     ts = int(time.time())
     changed = False
 
-    for iid, inv in list(DB["invites"].items()):
+    for inv in list(DB["invites"].values()):
         if inv.get("status") == "pending" and ts - inv.get("created_at", ts) > 180:
             inv["status"] = "expired"
             changed = True
@@ -170,6 +183,7 @@ def cleanup_stale() -> None:
     for mid, m in list(DB["matches"].items()):
         if m.get("status") == "active" and ts - m.get("updated_at", ts) > 1200:
             m["status"] = "aborted"
+            m["version"] = m.get("version", 0) + 1
             for pid in (m.get("white"), m.get("black")):
                 if pid and str(pid) in DB["users"]:
                     if DB["users"][str(pid)].get("active_match") == mid:
@@ -264,6 +278,7 @@ def start_accepted_match(from_id: str, to_id: str, game: str) -> dict:
     ts = int(time.time())
     match = {
         "id": match_id,
+        "version": 0,
         "game": game,
         "white": int(from_id),
         "black": int(to_id),
@@ -339,6 +354,7 @@ def apply_match_result(match: dict, winner_side: str) -> dict:
     match["draw_offer"] = None
     match["status"] = "finished"
     match["winner"] = winner_side
+    match["version"] = match.get("version", 0) + 1
     match["updated_at"] = int(time.time())
     save_data(DB)
     return match
@@ -461,7 +477,7 @@ async def cb_invite_accept(callback: CallbackQuery):
         return
 
     inv["status"] = "accepted"
-    match = start_accepted_match(inv["from_id"], uid, inv["game"])
+    start_accepted_match(inv["from_id"], uid, inv["game"])
     game_label = GAME_LABELS.get(inv["game"], inv["game"])
 
     kb = InlineKeyboardMarkup(
@@ -630,7 +646,7 @@ async def handle_index(request: web.Request) -> web.Response:
     html_path = Path("index.html")
     if not html_path.exists():
         return web.Response(text="index.html topilmadi", status=404)
-    return web.FileResponse(html_path)
+    return web.FileResponse(html_path, headers={"Cache-Control": "no-store"})
 
 
 async def handle_health(request: web.Request) -> web.Response:
@@ -871,11 +887,18 @@ async def api_invite_respond(request: web.Request) -> web.Response:
 async def api_move(request: web.Request) -> web.Response:
     data = await request.json()
     match_id = data.get("match_id")
-    user_id = int(data.get("user_id", 0))
+    try:
+        user_id = int(data.get("user_id", 0))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "Noto'g'ri foydalanuvchi"}, status=400)
+
     board = data.get("board")
     game_state = data.get("state")
     next_turn = data.get("next_turn")
     last_move = data.get("last_move")
+
+    if next_turn not in ("white", "black"):
+        return web.json_response({"ok": False, "error": "Noto'g'ri navbat qiymati"}, status=400)
 
     match = DB["matches"].get(match_id)
     if not match or match.get("status") != "active":
@@ -892,6 +915,7 @@ async def api_move(request: web.Request) -> web.Response:
     match["turn"] = next_turn
     match["last_move"] = last_move
     match["draw_offer"] = None
+    match["version"] = match.get("version", 0) + 1
     match["updated_at"] = int(time.time())
     if str(user_id) in DB["users"]:
         DB["users"][str(user_id)]["last_active"] = int(time.time())
@@ -904,7 +928,10 @@ async def api_draw(request: web.Request) -> web.Response:
     """Barcha 1v1 o'yinlar uchun durang taklif qilish, qabul qilish, rad etish yoki bekor qilish."""
     data = await request.json()
     match_id = data.get("match_id")
-    user_id = int(data.get("user_id", 0))
+    try:
+        user_id = int(data.get("user_id", 0))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "Noto'g'ri foydalanuvchi"}, status=400)
     action = data.get("action")  # offer | accept | decline | cancel
 
     match = DB["matches"].get(match_id)
@@ -928,6 +955,7 @@ async def api_draw(request: web.Request) -> web.Response:
             updated = apply_match_result(match, "draw")
             return web.json_response({"ok": True, "match": updated, "accepted": True})
         match["draw_offer"] = side
+        match["version"] = match.get("version", 0) + 1
         match["updated_at"] = int(time.time())
         save_data(DB)
         return web.json_response({"ok": True, "match": match})
@@ -936,6 +964,7 @@ async def api_draw(request: web.Request) -> web.Response:
         if current_offer != side:
             return web.json_response({"ok": False, "error": "Bekor qilinadigan taklif yo'q"}, status=400)
         match["draw_offer"] = None
+        match["version"] = match.get("version", 0) + 1
         match["updated_at"] = int(time.time())
         save_data(DB)
         return web.json_response({"ok": True, "match": match})
@@ -944,6 +973,7 @@ async def api_draw(request: web.Request) -> web.Response:
         if current_offer != opp_side:
             return web.json_response({"ok": False, "error": "Faol durang taklifi topilmadi"}, status=400)
         match["draw_offer"] = None
+        match["version"] = match.get("version", 0) + 1
         match["updated_at"] = int(time.time())
         save_data(DB)
         return web.json_response({"ok": True, "match": match})
@@ -961,12 +991,24 @@ async def api_finish(request: web.Request) -> web.Response:
     data = await request.json()
     match_id = data.get("match_id")
     winner_side = data.get("winner")
+    raw_uid = data.get("user_id")
+
+    if winner_side not in ("white", "black", "draw"):
+        return web.json_response({"ok": False, "error": "Noto'g'ri natija"}, status=400)
 
     match = DB["matches"].get(match_id)
     if not match:
         return web.json_response({"ok": False, "error": "O'yin topilmadi"}, status=404)
     if match.get("status") != "active":
         return web.json_response({"ok": True, "match": match})
+
+    if raw_uid is not None:
+        try:
+            uid_int = int(raw_uid)
+            if uid_int not in (match["white"], match["black"]):
+                return web.json_response({"ok": False, "error": "Ruxsat yo'q"}, status=403)
+        except (TypeError, ValueError):
+            return web.json_response({"ok": False, "error": "Noto'g'ri foydalanuvchi"}, status=400)
 
     updated = apply_match_result(match, winner_side)
     return web.json_response({"ok": True, "match": updated})
@@ -975,8 +1017,11 @@ async def api_finish(request: web.Request) -> web.Response:
 async def api_solo_score(request: web.Request) -> web.Response:
     data = await request.json()
     uid = str(data.get("user_id", ""))
-    pts = max(0, min(50, int(data.get("points", 0))))
-    elo_bonus = max(0, min(15, int(data.get("elo_bonus", 0))))
+    try:
+        pts = max(0, min(50, int(data.get("points", 0))))
+        elo_bonus = max(0, min(15, int(data.get("elo_bonus", 0))))
+    except (TypeError, ValueError):
+        return web.json_response({"ok": False, "error": "Noto'g'ri ball"}, status=400)
 
     if uid in DB["users"] and (pts > 0 or elo_bonus > 0):
         u = DB["users"][uid]

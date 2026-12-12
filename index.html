@@ -128,7 +128,7 @@
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
     .sq.sel { outline: 3px solid #38bdf8; outline-offset: -3px; }
-    .sq.last-mv { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.65); }
+    .sq.last-mv { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.75); }
     .sq.hint::after {
       content: ""; width: 28%; height: 28%; border-radius: 50%;
       background: rgba(16, 185, 129, 0.85); position: absolute;
@@ -139,6 +139,7 @@
     .chk-piece {
       width: 74%; height: 74%; border-radius: 50%; display: flex; align-items: center; justify-content: center;
       font-weight: 900; font-size: 13px; box-shadow: 0 3px 6px rgba(0,0,0,0.45);
+      transition: transform 0.12s ease;
     }
     .chk-w { background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1); color: #0f172a; border: 2px solid #94a3b8; }
     .chk-b { background: radial-gradient(circle at 30% 30%, #334155, #090d16); color: #f8fafc; border: 2px solid #475569; }
@@ -350,8 +351,14 @@
     const tg = window.Telegram ? window.Telegram.WebApp : null;
     if (tg) { tg.ready(); tg.expand(); }
 
+    let fallbackId = localStorage.getItem("guest_uid");
+    if (!fallbackId) {
+      fallbackId = String(900000 + Math.floor(Math.random() * 99999));
+      localStorage.setItem("guest_uid", fallbackId);
+    }
+
     const tgUser = (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) ? tg.initDataUnsafe.user : {
-      id: 999001, first_name: "Mehmon Talaba", username: "guest"
+      id: Number(fallbackId), first_name: "Mehmon Talaba", username: "guest"
     };
 
     const GAMES = [
@@ -374,6 +381,8 @@
       { id: "royal", name: "Qirollik Marmar", light: "#f3f4f6", dark: "#6b7280" }
     ];
 
+    const seenMatchIds = new Set();
+
     let state = {
       me: null,
       players: [],
@@ -383,16 +392,22 @@
       lbTab: "elo",
       selectedGame: "chess",
       match: null,
+      matchVersion: 0,
       soloMode: false,
+      sessionId: 0,
+      isMoving: false,
+      syncGen: 0,
       mySide: "white",
       board: null,
       gState: null,
       turn: "white",
+      lastMove: null,
       selectedSq: null,
       validMoves: [],
       lockedPieceSq: null,
       pendingPromoMove: null,
       pendingWildIdx: null,
+      localUnoCalled: false,
       msFlagMode: false,
       g2048Score: 0
     };
@@ -793,9 +808,49 @@
       return nb;
     }
 
+    function runCheckersBotStep(sid, botLocked = null) {
+      if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
+
+      const aiMoves = getCheckersLegalMoves(state.board, "black", botLocked);
+      if (aiMoves.length === 0) {
+        state.turn = "white";
+        renderArena();
+        finishCurrentGame("white", "Botda yurish qolmadi — Siz yutdingiz!");
+        return;
+      }
+
+      const pick = aiMoves[Math.floor(Math.random() * aiMoves.length)];
+      state.board = applyCheckersSingleStep(state.board, pick);
+      state.lastMove = { from: pick.from, to: pick.to };
+
+      if (pick.cap) {
+        const more = getPieceCheckersCaptures(state.board, pick.to[0], pick.to[1]);
+        if (more.length > 0) {
+          renderArena();
+          setTimeout(() => runCheckersBotStep(sid, [pick.to[0], pick.to[1]]), 460);
+          return;
+        }
+      }
+
+      state.turn = "white";
+      renderArena();
+
+      if (getCheckersLegalMoves(state.board, "white", null).length === 0) {
+        finishCurrentGame("black", "Bot yutdi!");
+      }
+    }
+
     // =========================================================================
     // 3. UNO LOGIC
     // =========================================================================
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
     function initUnoSoloState() {
       const colors = ["red", "yellow", "green", "blue"];
       const deck = [];
@@ -809,7 +864,7 @@
         deck.push({ c: "wild", v: "wild" });
         deck.push({ c: "wild", v: "+4" });
       }
-      deck.sort(() => Math.random() - 0.5);
+      shuffleArray(deck);
       const wHand = deck.splice(0, 7);
       const bHand = deck.splice(0, 7);
       let top = deck.pop();
@@ -833,7 +888,7 @@
       for (let i = 0; i < count; i++) {
         if (uState.deck.length === 0 && uState.discard.length > 1) {
           const top = uState.discard.pop();
-          uState.deck = uState.discard.sort(() => Math.random() - 0.5);
+          uState.deck = shuffleArray(uState.discard);
           uState.discard = [top];
         }
         if (uState.deck.length > 0) {
@@ -850,13 +905,15 @@
     }
 
     async function playUnoCard(idx, chosenColor = null) {
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (state.isMoving) return;
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
       const u = state.gState;
       const myHand = u.hands[state.mySide];
       const card = myHand[idx];
+      if (!card) return;
       const top = u.discard[u.discard.length - 1];
 
       if (!canPlayUnoCard(card, top, u.currentColor)) {
@@ -874,14 +931,14 @@
       u.discard.push(card);
       u.currentColor = card.c === "wild" ? chosenColor : card.c;
 
+      const shouted = Boolean(u.unoCalled[state.mySide] || state.localUnoCalled);
       let penaltyText = "";
-      if (myHand.length === 1 && !u.unoCalled[state.mySide]) {
+      if (myHand.length === 1 && !shouted) {
         drawFromUnoDeck(u, state.mySide, 2);
         penaltyText = " (UNO! bosilmadi: +2 jarima)";
       }
-      if (myHand.length !== 1) {
-        u.unoCalled[state.mySide] = false;
-      }
+      u.unoCalled[state.mySide] = (myHand.length === 1 && shouted);
+      state.localUnoCalled = false;
 
       if (myHand.length === 0) {
         await finishCurrentGame(state.mySide, "UNO! Barcha kartalar tugadi — G'alaba!");
@@ -902,43 +959,52 @@
 
       u.lastAction = `${state.mySide === "white" ? "Oq" : "Qora"} tashladi: ${u.currentColor.toUpperCase()} ${unoCardLabel(card.v)}${penaltyText}`;
       state.turn = nextTurn;
+      state.syncGen++;
       renderArena();
 
       if (state.soloMode) {
-        if (state.turn === "black") setTimeout(runUnoBotTurn, 650);
+        const sid = state.sessionId;
+        if (state.turn === "black") setTimeout(() => runUnoBotTurn(sid), 650);
       } else {
         await pushOnlineMove(null, u, nextTurn);
       }
     }
 
     async function drawUnoCardAction() {
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (state.isMoving) return;
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
       const u = state.gState;
       drawFromUnoDeck(u, state.mySide, 1);
       u.unoCalled[state.mySide] = false;
+      state.localUnoCalled = false;
       const opp = state.mySide === "white" ? "black" : "white";
       u.lastAction = `${state.mySide === "white" ? "Oq" : "Qora"} 1 ta karta tortdi.`;
       state.turn = opp;
+      state.syncGen++;
       renderArena();
 
       if (state.soloMode) {
-        setTimeout(runUnoBotTurn, 650);
+        const sid = state.sessionId;
+        setTimeout(() => runUnoBotTurn(sid), 650);
       } else {
         await pushOnlineMove(null, u, opp);
       }
     }
 
     function callUnoShout() {
-      state.gState.unoCalled[state.mySide] = true;
+      state.localUnoCalled = true;
+      if (state.gState && state.gState.unoCalled) {
+        state.gState.unoCalled[state.mySide] = true;
+      }
       showToast("🔔 UNO! E'lon qilindi!");
       renderArena();
     }
 
-    function runUnoBotTurn() {
-      if (!state.soloMode || state.turn !== "black") return;
+    function runUnoBotTurn(sid) {
+      if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
       const u = state.gState;
       const hand = u.hands.black;
       const top = u.discard[u.discard.length - 1];
@@ -952,9 +1018,9 @@
           finishCurrentGame("black", "Bot barcha UNO kartalarini tugatdi!");
           return;
         }
-        if (card.v === "+2") { drawFromUnoDeck(u, "white", 2); u.lastAction = "Bot +2 tashladi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
-        if (card.v === "+4") { drawFromUnoDeck(u, "white", 4); u.lastAction = "Bot +4 tashladi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
-        if (card.v === "skip" || card.v === "rev") { u.lastAction = "Bot yurishni o'tkazdi!"; renderArena(); setTimeout(runUnoBotTurn, 650); return; }
+        if (card.v === "+2") { drawFromUnoDeck(u, "white", 2); u.lastAction = "Bot +2 tashladi!"; renderArena(); setTimeout(() => runUnoBotTurn(sid), 650); return; }
+        if (card.v === "+4") { drawFromUnoDeck(u, "white", 4); u.lastAction = "Bot +4 tashladi!"; renderArena(); setTimeout(() => runUnoBotTurn(sid), 650); return; }
+        if (card.v === "skip" || card.v === "rev") { u.lastAction = "Bot yurishni o'tkazdi!"; renderArena(); setTimeout(() => runUnoBotTurn(sid), 650); return; }
         u.lastAction = `Bot tashladi: ${u.currentColor.toUpperCase()} ${unoCardLabel(card.v)}`;
       } else {
         drawFromUnoDeck(u, "black", 1);
@@ -991,8 +1057,9 @@
     }
 
     async function handleGridPlacement(r, c) {
+      if (state.isMoving) return;
       const game = state.soloMode ? state.selectedGame : state.match.game;
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
@@ -1026,10 +1093,13 @@
 
       const opp = state.mySide === "white" ? "black" : "white";
       state.turn = opp;
+      state.syncGen++;
       renderArena();
 
       if (state.soloMode) {
+        const sid = state.sessionId;
         setTimeout(() => {
+          if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
           const empty = [];
           if (game === "connect4") {
             for (let col = 0; col < 7; col++) {
@@ -1117,7 +1187,8 @@
     }
 
     async function fireBattleship(r, c) {
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (state.isMoving) return;
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
@@ -1137,17 +1208,19 @@
 
       const nextTurn = hit ? state.mySide : opp;
       state.turn = nextTurn;
+      state.syncGen++;
       renderArena();
 
       if (state.soloMode) {
-        if (nextTurn === "black") setTimeout(runBattleshipBot, 500);
+        const sid = state.sessionId;
+        if (nextTurn === "black") setTimeout(() => runBattleshipBot(sid), 500);
       } else {
         await pushOnlineMove(null, bs, nextTurn);
       }
     }
 
-    function runBattleshipBot() {
-      if (!state.soloMode || state.turn !== "black") return;
+    function runBattleshipBot(sid) {
+      if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
       const bs = state.gState;
       const targets = [];
       for (let r = 0; r < 8; r++) {
@@ -1167,7 +1240,7 @@
       if (hit) {
         bs.lastAction = "💥 Bot kemangizga tegdi!";
         renderArena();
-        setTimeout(runBattleshipBot, 500);
+        setTimeout(() => runBattleshipBot(sid), 500);
       } else {
         bs.lastAction = "💧 Bot xato otdi. Sizning navbatingiz!";
         state.turn = "white";
@@ -1218,7 +1291,8 @@
     }
 
     async function handleReversiClick(r, c) {
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (state.isMoving) return;
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
@@ -1243,17 +1317,19 @@
 
       const nextTurn = oppMoves.length > 0 ? opp : state.mySide;
       state.turn = nextTurn;
+      state.syncGen++;
       renderArena();
 
       if (state.soloMode) {
-        if (nextTurn === "black") setTimeout(runReversiBot, 450);
+        const sid = state.sessionId;
+        if (nextTurn === "black") setTimeout(() => runReversiBot(sid), 450);
       } else {
         await pushOnlineMove(state.board, null, nextTurn);
       }
     }
 
-    function runReversiBot() {
-      if (!state.soloMode || state.turn !== "black") return;
+    function runReversiBot(sid) {
+      if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
       const moves = getReversiValidMoves(state.board, "black");
       if (moves.length > 0) {
         moves.sort((a, b) => b.flips.length - a.flips.length);
@@ -1275,7 +1351,7 @@
         renderArena();
       } else {
         renderArena();
-        setTimeout(runReversiBot, 450);
+        setTimeout(() => runReversiBot(sid), 450);
       }
     }
 
@@ -1296,6 +1372,17 @@
         const [r, c] = empty[Math.floor(Math.random() * empty.length)];
         b[r][c] = Math.random() < 0.9 ? 2 : 4;
       }
+    }
+
+    function is2048GameOver(b) {
+      for (let r = 0; r < 4; r++) {
+        for (let c = 0; c < 4; c++) {
+          if (b[r][c] === 0) return false;
+          if (r < 3 && b[r][c] === b[r + 1][c]) return false;
+          if (c < 3 && b[r][c] === b[r][c + 1]) return false;
+        }
+      }
+      return true;
     }
 
     function move2048(dir) {
@@ -1336,6 +1423,9 @@
         add2048Tile(b);
         state.board = b;
         renderArena();
+        if (is2048GameOver(b)) {
+          showToast("🛑 Yurish qolmadi! Natijani reytingga yozing.");
+        }
       }
     }
 
@@ -1359,13 +1449,21 @@
       const mines = Array.from({ length: 8 }, () => Array(8).fill(false));
       const open = Array.from({ length: 8 }, () => Array(8).fill(false));
       const flag = Array.from({ length: 8 }, () => Array(8).fill(false));
+      state.msFlagMode = false;
+      return { mines, open, flag, minesPlaced: false, over: false, won: false };
+    }
+
+    function placeMinesSafe(ms, safeR, safeC) {
       let placed = 0;
       while (placed < 10) {
         const r = Math.floor(Math.random() * 8), c = Math.floor(Math.random() * 8);
-        if (!mines[r][c]) { mines[r][c] = true; placed++; }
+        if (Math.abs(r - safeR) <= 1 && Math.abs(c - safeC) <= 1) continue;
+        if (!ms.mines[r][c]) {
+          ms.mines[r][c] = true;
+          placed++;
+        }
       }
-      state.msFlagMode = false;
-      return { mines, open, flag, over: false, won: false };
+      ms.minesPlaced = true;
     }
 
     function countAdjacentMines(mines, r, c) {
@@ -1388,6 +1486,10 @@
         return;
       }
       if (ms.flag[r][c] || ms.open[r][c]) return;
+
+      if (!ms.minesPlaced) {
+        placeMinesSafe(ms, r, c);
+      }
 
       if (ms.mines[r][c]) {
         ms.over = true;
@@ -1479,6 +1581,13 @@
       wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
       bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
     };
+
+    function isLastMoveSq(r, c) {
+      const lm = state.lastMove;
+      if (!lm) return false;
+      return (lm.from && lm.from[0] === r && lm.from[1] === c) ||
+             (lm.to && lm.to[0] === r && lm.to[1] === c);
+    }
 
     function renderArena() {
       const arena = document.getElementById("game-arena");
@@ -1582,6 +1691,7 @@
             const isLight = (r + c) % 2 === 0;
             const isSel = state.selectedSq && state.selectedSq[0] === r && state.selectedSq[1] === c;
             const isHint = state.validMoves.some(m => m.to[0] === r && m.to[1] === c);
+            const isLast = isLastMoveSq(r, c);
             const piece = state.board[r][c];
             let pHtml = "";
             if (piece) {
@@ -1591,7 +1701,7 @@
                 pHtml = `<div class="chk-piece ${piece.startsWith('w') ? 'chk-w' : 'chk-b'}">${piece.endsWith('K') ? '👑' : ''}</div>`;
               }
             }
-            html += `<div class="sq ${isLight ? 'light' : 'dark'} ${isSel ? 'sel' : ''} ${isHint ? 'hint' : ''}" onclick="onChessCheckersClick(${r},${c})">${pHtml}</div>`;
+            html += `<div class="sq ${isLight ? 'light' : 'dark'} ${isSel ? 'sel' : ''} ${isLast ? 'last-mv' : ''} ${isHint ? 'hint' : ''}" onclick="onChessCheckersClick(${r},${c})">${pHtml}</div>`;
           }
         }
         arena.innerHTML = html + `</div>`;
@@ -1622,7 +1732,7 @@
             </div>`;
         }
 
-        const myTurn = state.soloMode ? state.turn === "white" : state.turn === state.mySide;
+        const myTurn = state.turn === state.mySide;
         const handHtml = myHand.map((card, i) => {
           const ok = myTurn && canPlayUnoCard(card, top, u.currentColor);
           return `<div class="uno-card sm uno-${card.c} ${ok ? 'playable' : ''}" onclick="playUnoCard(${i})">${unoCardLabel(card.v)}</div>`;
@@ -1811,15 +1921,18 @@
     // SHAXMAT VA SHASHKA YURISH HANDLERI (KO'P URISH + ROKIROVKA + PROMOTION)
     // =========================================================================
     async function finalizeChessMove(move, promoChoice = "Q") {
+      if (state.isMoving) return;
       const res = applyChessMoveWithMeta(state.board, move, state.gState || defaultChessMeta(), promoChoice);
       state.board = res.board;
       state.gState = res.meta;
+      state.lastMove = { from: move.from, to: move.to };
       state.selectedSq = null;
       state.validMoves = [];
       state.pendingPromoMove = null;
 
       const nextTurn = state.turn === "white" ? "black" : "white";
       state.turn = nextTurn;
+      state.syncGen++;
       renderArena();
 
       const oppLegal = getChessLegalMoves(state.board, nextTurn, state.gState);
@@ -1833,7 +1946,9 @@
       }
 
       if (state.soloMode) {
+        const sid = state.sessionId;
         setTimeout(() => {
+          if (!state.soloMode || sid !== state.sessionId || state.turn !== "black") return;
           const aiMoves = getChessLegalMoves(state.board, "black", state.gState);
           if (aiMoves.length > 0) {
             const captures = aiMoves.filter(m => state.board[m.to[0]][m.to[1]] !== null);
@@ -1842,6 +1957,7 @@
             const aiRes = applyChessMoveWithMeta(state.board, pick, state.gState, "Q");
             state.board = aiRes.board;
             state.gState = aiRes.meta;
+            state.lastMove = { from: pick.from, to: pick.to };
             state.turn = "white";
             renderArena();
 
@@ -1853,7 +1969,7 @@
           }
         }, 420);
       } else {
-        await pushOnlineMove(state.board, state.gState, nextTurn);
+        await pushOnlineMove(state.board, state.gState, nextTurn, state.lastMove);
       }
     }
 
@@ -1863,8 +1979,8 @@
     }
 
     async function onChessCheckersClick(r, c) {
-      if (!state.board) return;
-      if (!state.soloMode && state.turn !== state.mySide) {
+      if (!state.board || state.isMoving) return;
+      if (state.turn !== state.mySide) {
         showToast("Hozir raqibning navbati!");
         return;
       }
@@ -1896,8 +2012,10 @@
         return;
       }
 
+      // CHECKERS
       if (move) {
         state.board = applyCheckersSingleStep(state.board, move);
+        state.lastMove = { from: move.from, to: move.to };
 
         if (move.cap) {
           const nextCaps = getPieceCheckersCaptures(state.board, move.to[0], move.to[1]);
@@ -1916,6 +2034,7 @@
         state.validMoves = [];
         const nextTurn = state.turn === "white" ? "black" : "white";
         state.turn = nextTurn;
+        state.syncGen++;
         renderArena();
 
         if (getCheckersLegalMoves(state.board, nextTurn, null).length === 0) {
@@ -1924,30 +2043,10 @@
         }
 
         if (state.soloMode) {
-          setTimeout(() => {
-            let botLocked = null;
-            while (true) {
-              const aiMoves = getCheckersLegalMoves(state.board, "black", botLocked);
-              if (aiMoves.length === 0) break;
-              const pick = aiMoves[Math.floor(Math.random() * aiMoves.length)];
-              state.board = applyCheckersSingleStep(state.board, pick);
-              if (pick.cap) {
-                const more = getPieceCheckersCaptures(state.board, pick.to[0], pick.to[1]);
-                if (more.length > 0) {
-                  botLocked = [pick.to[0], pick.to[1]];
-                  continue;
-                }
-              }
-              break;
-            }
-            state.turn = "white";
-            renderArena();
-            if (getCheckersLegalMoves(state.board, "white", null).length === 0) {
-              finishCurrentGame("black", "Bot yutdi!");
-            }
-          }, 420);
+          const sid = state.sessionId;
+          setTimeout(() => runCheckersBotStep(sid, null), 450);
         } else {
-          await pushOnlineMove(state.board, null, nextTurn);
+          await pushOnlineMove(state.board, null, nextTurn, state.lastMove);
         }
         return;
       }
@@ -1973,32 +2072,59 @@
       renderArena();
     }
 
-    async function pushOnlineMove(board, gState, nextTurn) {
-      await fetch("/api/move", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          match_id: state.match.id,
-          user_id: tgUser.id,
-          board: board,
-          state: gState,
-          next_turn: nextTurn
-        })
-      });
+    async function pushOnlineMove(board, gState, nextTurn, lastMove = null) {
+      if (!state.match) return;
+      state.isMoving = true;
+      state.syncGen++;
+      try {
+        const res = await fetch("/api/move", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            match_id: state.match.id,
+            user_id: tgUser.id,
+            board: board,
+            state: gState,
+            next_turn: nextTurn,
+            last_move: lastMove
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          showToast(data.error || "Yurish saqlanmadi, qayta yuklanmoqda...");
+          state.isMoving = false;
+          await syncState();
+          return;
+        }
+        if (data.match) {
+          state.match = data.match;
+          state.matchVersion = data.match.version || 0;
+          state.turn = data.match.turn;
+        }
+      } catch (e) {
+        console.error(e);
+        showToast("Internet aloqasi uzildi!");
+      } finally {
+        state.isMoving = false;
+      }
     }
 
     function startSoloMatch() {
       const g = state.selectedGame;
       const gObj = GAMES.find(x => x.id === g);
+      state.sessionId++;
       state.soloMode = true;
       state.match = null;
+      state.matchVersion = 0;
       state.mySide = "white";
       state.turn = "white";
+      state.lastMove = null;
       state.selectedSq = null;
       state.validMoves = [];
       state.lockedPieceSq = null;
       state.pendingPromoMove = null;
       state.pendingWildIdx = null;
+      state.localUnoCalled = false;
       state.board = null;
       state.gState = null;
 
@@ -2042,18 +2168,31 @@
 
     async function finishCurrentGame(winnerSide, msg) {
       showToast(msg || "O'yin yakunlandi!");
+      state.sessionId++;
       if (!state.soloMode && state.match) {
-        await fetch("/api/finish", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ match_id: state.match.id, winner: winnerSide })
-        });
+        state.isMoving = true;
+        try {
+          await fetch("/api/finish", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              match_id: state.match.id,
+              user_id: tgUser.id,
+              winner: winnerSide
+            })
+          });
+        } finally {
+          state.isMoving = false;
+        }
       }
       state.soloMode = false;
       state.match = null;
+      state.matchVersion = 0;
       state.board = null;
       state.gState = null;
+      state.lastMove = null;
       state.lockedPieceSq = null;
+      state.localUnoCalled = false;
       switchTab("lobby");
       await syncState();
     }
@@ -2068,51 +2207,61 @@
         await finishCurrentGame("draw", "Mashq o'yini durang bilan yakunlandi!");
         return;
       }
-      if (!state.match) return;
-      const res = await fetch("/api/draw", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          match_id: state.match.id,
-          user_id: tgUser.id,
-          action: "offer"
-        })
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        showToast(data.error || "Durang taklif qilib bo'lmadi");
-        return;
-      }
-      if (data.accepted) {
-        showToast("🤝 O'yin durang bilan yakunlandi!");
-      } else {
-        showToast("🤝 Durang taklifi raqibga yuborildi!");
+      if (!state.match || state.isMoving) return;
+      state.isMoving = true;
+      try {
+        const res = await fetch("/api/draw", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            match_id: state.match.id,
+            user_id: tgUser.id,
+            action: "offer"
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          showToast(data.error || "Durang taklif qilib bo'lmadi");
+          return;
+        }
+        if (data.accepted) {
+          showToast("🤝 O'yin durang bilan yakunlandi!");
+        } else {
+          showToast("🤝 Durang taklifi raqibga yuborildi!");
+        }
+      } finally {
+        state.isMoving = false;
       }
       await syncState();
     }
 
     async function respondDraw(action) {
-      if (!state.match) return;
-      const res = await fetch("/api/draw", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          match_id: state.match.id,
-          user_id: tgUser.id,
-          action: action
-        })
-      });
-      const data = await res.json();
-      if (!data.ok) {
-        showToast(data.error || "Xatolik yuz berdi");
-        return;
-      }
-      if (action === "accept") {
-        showToast("🤝 Durang qabul qilindi!");
-      } else if (action === "decline") {
-        showToast("❌ Durang taklifi rad etildi.");
-      } else {
-        showToast("Durang taklifi bekor qilindi.");
+      if (!state.match || state.isMoving) return;
+      state.isMoving = true;
+      try {
+        const res = await fetch("/api/draw", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            match_id: state.match.id,
+            user_id: tgUser.id,
+            action: action
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          showToast(data.error || "Xatolik yuz berdi");
+          return;
+        }
+        if (action === "accept") {
+          showToast("🤝 Durang qabul qilindi!");
+        } else if (action === "decline") {
+          showToast("❌ Durang taklifi rad etildi.");
+        } else {
+          showToast("Durang taklifi bekor qilindi.");
+        }
+      } finally {
+        state.isMoving = false;
       }
       await syncState();
     }
@@ -2140,6 +2289,7 @@
     }
 
     async function syncState() {
+      const reqGen = state.syncGen;
       try {
         const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ");
         const url = `/api/state?user_id=${tgUser.id}&name=${encodeURIComponent(fullName)}&username=${encodeURIComponent(tgUser.username || "")}`;
@@ -2186,20 +2336,45 @@
 
         showLb(state.lbTab);
 
+        // Agar yurish serverga yuborilayotgan bo'lsa yoki so'rov eskirgan bo'lsa, doskani buzmaymiz
+        if (state.isMoving || reqGen !== state.syncGen) {
+          return;
+        }
+
         if (data.active_match && data.active_match.status === "active") {
           const m = data.active_match;
+          const isBrandNewMatch = !seenMatchIds.has(m.id);
+          seenMatchIds.add(m.id);
+
+          // Agar foydalanuvchi hozir yakka (bot bilan) o'yin o'ynayotgan bo'lsa va bu eski match bo'lsa, ustiga yozmaymiz
+          if (state.soloMode && !isBrandNewMatch) {
+            return;
+          }
+
           const isNew = !state.match || state.match.id !== m.id;
+          const serverVer = m.version || 0;
+          if (!isNew && serverVer < state.matchVersion) {
+            return;
+          }
+
           const prevDrawOffer = state.match ? state.match.draw_offer : null;
           state.soloMode = false;
           state.match = m;
+          state.matchVersion = serverVer;
           state.mySide = String(m.white) === String(tgUser.id) ? "white" : "black";
           state.turn = m.turn;
+          if (m.last_move) state.lastMove = m.last_move;
 
           if (!isNew && prevDrawOffer === state.mySide && !m.draw_offer) {
             showToast("❌ Raqib durang taklifini rad etdi.");
           }
 
-          if (m.game === "uno" || m.game === "battleship") {
+          if (m.game === "uno") {
+            state.gState = m.state;
+            if (state.localUnoCalled && state.gState?.hands?.[state.mySide]?.length === 2) {
+              state.gState.unoCalled[state.mySide] = true;
+            }
+          } else if (m.game === "battleship") {
             state.gState = m.state;
           } else if (m.game === "chess") {
             state.gState = m.state || defaultChessMeta();
@@ -2221,15 +2396,19 @@
             state.selectedSq = null;
             state.validMoves = [];
             state.lockedPieceSq = null;
+            state.lastMove = m.last_move || null;
             switchTab("board");
           }
           renderArena();
         } else if (!state.soloMode && state.match) {
           showToast("O'yin yakunlandi!");
           state.match = null;
+          state.matchVersion = 0;
           state.board = null;
           state.gState = null;
+          state.lastMove = null;
           state.lockedPieceSq = null;
+          state.localUnoCalled = false;
           switchTab("lobby");
         }
       } catch (e) {
