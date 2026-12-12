@@ -51,6 +51,17 @@
     }
     .card h3 { font-size: 13px; margin-bottom: 8px; color: #e2e8f0; }
 
+    /* INVITE & DRAW OFFER CARDS */
+    .invite-box {
+      background: rgba(56, 189, 248, 0.12); border: 1.5px solid var(--accent);
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .invite-box.outgoing {
+      background: rgba(245, 158, 11, 0.12); border-color: var(--amber);
+    }
+    .invite-actions { display: flex; gap: 8px; margin-top: 8px; }
+    .invite-actions button { flex: 1; padding: 8px; border-radius: 8px; font-weight: 700; border: none; cursor: pointer; font-size: 12px; }
+
     /* 10 GAMES CATALOG GRID */
     .games-grid {
       display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin-bottom: 10px;
@@ -117,9 +128,10 @@
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
     .sq.sel { outline: 3px solid #38bdf8; outline-offset: -3px; }
+    .sq.last-mv { box-shadow: inset 0 0 0 3px rgba(250, 204, 21, 0.65); }
     .sq.hint::after {
       content: ""; width: 28%; height: 28%; border-radius: 50%;
-      background: rgba(16, 185, 129, 0.78); position: absolute;
+      background: rgba(16, 185, 129, 0.85); position: absolute;
     }
     .chess-piece { font-size: min(8vw, 32px); line-height: 1; }
     .chess-w { color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,0.85); }
@@ -130,6 +142,16 @@
     }
     .chk-w { background: radial-gradient(circle at 30% 30%, #ffffff, #cbd5e1); color: #0f172a; border: 2px solid #94a3b8; }
     .chk-b { background: radial-gradient(circle at 30% 30%, #334155, #090d16); color: #f8fafc; border: 2px solid #475569; }
+
+    /* PAWN PROMOTION MODAL */
+    .promo-bar {
+      display: flex; gap: 8px; background: var(--card-2); padding: 8px 12px; border-radius: 10px;
+      margin-bottom: 8px; border: 1px solid var(--accent); align-items: center;
+    }
+    .promo-btn {
+      background: var(--card); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;
+      padding: 4px 10px; font-size: 24px; cursor: pointer;
+    }
 
     /* TIC-TAC-TOE 3x3 */
     .ttt-grid {
@@ -161,9 +183,7 @@
       display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: repeat(6, 1fr);
       background: #1d4ed8; border-radius: 12px; padding: 6px; gap: 5px;
     }
-    .c4-cell {
-      background: #0f172a; border-radius: 50%; cursor: pointer;
-    }
+    .c4-cell { background: #0f172a; border-radius: 50%; cursor: pointer; }
     .c4-cell.w { background: radial-gradient(circle at 30% 30%, #f87171, #dc2626); }
     .c4-cell.b { background: radial-gradient(circle at 30% 30%, #fde047, #eab308); }
 
@@ -202,16 +222,10 @@
     .uno-blue { background: #2563eb; color: #fff; }
     .uno-wild { background: linear-gradient(135deg, #dc2626 25%, #eab308 25% 50%, #16a34a 50% 75%, #2563eb 75%); color: #fff; text-shadow: 0 1px 3px #000; }
     .uno-back { background: #111827; color: #f59e0b; border-color: #f59e0b; font-size: 12px; text-align: center; }
-    .uno-hand {
-      display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%;
-    }
+    .uno-hand { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; }
     .uno-card.playable { transform: translateY(-4px); box-shadow: 0 0 12px #38bdf8; }
-    .color-picker {
-      display: flex; gap: 8px; margin-top: 4px;
-    }
-    .color-dot {
-      width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; cursor: pointer;
-    }
+    .color-picker { display: flex; gap: 8px; margin-top: 4px; }
+    .color-dot { width: 34px; height: 34px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; }
 
     /* 2048 */
     .g2048-grid {
@@ -241,6 +255,7 @@
 
     .controls { display: flex; gap: 8px; margin-top: 10px; width: min(92vw, 370px); }
     .controls button { flex: 1; padding: 10px; border-radius: 10px; font-weight: 700; border: none; cursor: pointer; font-size: 12px; }
+    .controls button:disabled { opacity: 0.55; cursor: not-allowed; }
     .lb-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
     .theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
     .theme-card {
@@ -269,8 +284,10 @@
     <div class="elo-badge" id="ui-elo">1000 Elo</div>
   </div>
 
-  <!-- 1. LOBBY (10 GAMES) -->
+  <!-- 1. LOBBY (10 GAMES + INVITES) -->
   <div id="sec-lobby" class="section active">
+    <div id="invites-area"></div>
+
     <div class="card">
       <h3>🎮 O'yinni tanlang (10 ta o'yin)</h3>
       <div class="games-grid" id="games-catalog"></div>
@@ -290,7 +307,9 @@
         <span id="match-title">Doska tayyor</span>
         <span id="turn-indicator" style="font-weight:700; color:var(--accent);">—</span>
       </div>
+      <div id="draw-offer-area" style="width:100%;"></div>
       <div id="sub-status" class="sub-status" style="display:none;"></div>
+      <div id="promo-area"></div>
       <div id="game-arena"></div>
       <div class="controls" id="game-controls">
         <button class="btn-secondary" id="btn-draw" onclick="offerDraw()">🤝 Durang</button>
@@ -358,6 +377,8 @@
     let state = {
       me: null,
       players: [],
+      incomingInvites: [],
+      outgoingInvites: [],
       leaderboards: { elo: [], daily: [], weekly: [] },
       lbTab: "elo",
       selectedGame: "chess",
@@ -369,6 +390,8 @@
       turn: "white",
       selectedSq: null,
       validMoves: [],
+      lockedPieceSq: null,
+      pendingPromoMove: null,
       pendingWildIdx: null,
       msFlagMode: false,
       g2048Score: 0
@@ -436,7 +459,7 @@
     function cloneBoard(b) { return b.map(row => [...row]); }
 
     // =========================================================================
-    // 1. SHAXMAT & 2. SHASHKA
+    // 1. TO'LIQ SHAXMAT (ROKIROVKA + EN PASSANT + PROMOTION + SHOH/MOT)
     // =========================================================================
     function initChessBoard() {
       return [
@@ -451,6 +474,217 @@
       ];
     }
 
+    function defaultChessMeta() {
+      return {
+        castling: { wK: true, wQ: true, bK: true, bQ: true },
+        ep: null
+      };
+    }
+
+    function isSquareAttacked(board, tr, tc, bySide) {
+      const prefix = bySide === "white" ? "w" : "b";
+      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+
+      const pawnDir = bySide === "white" ? 1 : -1;
+      for (const dc of [-1, 1]) {
+        const pr = tr + pawnDir, pc = tc + dc;
+        if (inB(pr, pc) && board[pr][pc] === prefix + "P") return true;
+      }
+
+      for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+        const nr = tr + dr, nc = tc + dc;
+        if (inB(nr, nc) && board[nr][nc] === prefix + "N") return true;
+      }
+
+      for (let dr = -1; dr <= 1; dr++) {
+        for (let dc = -1; dc <= 1; dc++) {
+          if (!dr && !dc) continue;
+          const nr = tr + dr, nc = tc + dc;
+          if (inB(nr, nc) && board[nr][nc] === prefix + "K") return true;
+        }
+      }
+
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        let nr = tr + dr, nc = tc + dc;
+        while (inB(nr, nc)) {
+          const p = board[nr][nc];
+          if (p) {
+            if (p === prefix + "R" || p === prefix + "Q") return true;
+            break;
+          }
+          nr += dr; nc += dc;
+        }
+      }
+
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        let nr = tr + dr, nc = tc + dc;
+        while (inB(nr, nc)) {
+          const p = board[nr][nc];
+          if (p) {
+            if (p === prefix + "B" || p === prefix + "Q") return true;
+            break;
+          }
+          nr += dr; nc += dc;
+        }
+      }
+
+      return false;
+    }
+
+    function isKingInCheck(board, side) {
+      const kingCode = side === "white" ? "wK" : "bK";
+      let kr = -1, kc = -1;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c] === kingCode) { kr = r; kc = c; }
+        }
+      }
+      if (kr === -1) return true;
+      const opp = side === "white" ? "black" : "white";
+      return isSquareAttacked(board, kr, kc, opp);
+    }
+
+    function getPseudoChessMoves(board, side, meta) {
+      const prefix = side === "white" ? "w" : "b";
+      const opp = side === "white" ? "b" : "w";
+      const oppSide = side === "white" ? "black" : "white";
+      const moves = [];
+      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
+      const castling = (meta && meta.castling) ? meta.castling : { wK: false, wQ: false, bK: false, bQ: false };
+      const ep = meta ? meta.ep : null;
+
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const p = board[r][c];
+          if (!p || !p.startsWith(prefix)) continue;
+          const type = p[1];
+
+          if (type === "P") {
+            const dir = side === "white" ? -1 : 1;
+            const startR = side === "white" ? 6 : 1;
+            const promoR = side === "white" ? 0 : 7;
+
+            if (inB(r + dir, c) && !board[r + dir][c]) {
+              moves.push({ from: [r, c], to: [r + dir, c], promo: (r + dir === promoR) });
+              if (r === startR && !board[r + 2 * dir][c]) {
+                moves.push({ from: [r, c], to: [r + 2 * dir, c], doublePush: true });
+              }
+            }
+            for (const dc of [-1, 1]) {
+              const nr = r + dir, nc = c + dc;
+              if (!inB(nr, nc)) continue;
+              if (board[nr][nc] && board[nr][nc].startsWith(opp)) {
+                moves.push({ from: [r, c], to: [nr, nc], promo: (nr === promoR) });
+              } else if (ep && ep[0] === nr && ep[1] === nc) {
+                moves.push({ from: [r, c], to: [nr, nc], epCapture: [r, nc] });
+              }
+            }
+          } else if (type === "N") {
+            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
+              const nr = r + dr, nc = c + dc;
+              if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) {
+                moves.push({ from: [r, c], to: [nr, nc] });
+              }
+            }
+          } else if (type === "K") {
+            for (let dr = -1; dr <= 1; dr++) {
+              for (let dc = -1; dc <= 1; dc++) {
+                if (!dr && !dc) continue;
+                const nr = r + dr, nc = c + dc;
+                if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) {
+                  moves.push({ from: [r, c], to: [nr, nc] });
+                }
+              }
+            }
+            const homeR = side === "white" ? 7 : 0;
+            if (r === homeR && c === 4 && !isSquareAttacked(board, homeR, 4, oppSide)) {
+              const canK = side === "white" ? castling.wK : castling.bK;
+              if (canK && !board[homeR][5] && !board[homeR][6] && board[homeR][7] === prefix + "R") {
+                if (!isSquareAttacked(board, homeR, 5, oppSide) && !isSquareAttacked(board, homeR, 6, oppSide)) {
+                  moves.push({ from: [homeR, 4], to: [homeR, 6], castle: "K" });
+                }
+              }
+              const canQ = side === "white" ? castling.wQ : castling.bQ;
+              if (canQ && !board[homeR][3] && !board[homeR][2] && !board[homeR][1] && board[homeR][0] === prefix + "R") {
+                if (!isSquareAttacked(board, homeR, 3, oppSide) && !isSquareAttacked(board, homeR, 2, oppSide)) {
+                  moves.push({ from: [homeR, 4], to: [homeR, 2], castle: "Q" });
+                }
+              }
+            }
+          } else {
+            const dirs = [];
+            if (type === "R" || type === "Q") dirs.push([-1,0],[1,0],[0,-1],[0,1]);
+            if (type === "B" || type === "Q") dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
+            for (const [dr, dc] of dirs) {
+              let nr = r + dr, nc = c + dc;
+              while (inB(nr, nc)) {
+                if (!board[nr][nc]) moves.push({ from: [r, c], to: [nr, nc] });
+                else {
+                  if (board[nr][nc].startsWith(opp)) moves.push({ from: [r, c], to: [nr, nc] });
+                  break;
+                }
+                nr += dr; nc += dc;
+              }
+            }
+          }
+        }
+      }
+      return moves;
+    }
+
+    function applyChessMoveWithMeta(board, move, meta, promoPiece = "Q") {
+      const nb = cloneBoard(board);
+      const nextMeta = {
+        castling: { ...(meta?.castling || { wK: false, wQ: false, bK: false, bQ: false }) },
+        ep: null
+      };
+      const [fr, fc] = move.from;
+      const [tr, tc] = move.to;
+      let piece = nb[fr][fc];
+      nb[fr][fc] = null;
+
+      if (move.castle === "K") {
+        nb[fr][5] = nb[fr][7];
+        nb[fr][7] = null;
+      } else if (move.castle === "Q") {
+        nb[fr][3] = nb[fr][0];
+        nb[fr][0] = null;
+      }
+
+      if (move.epCapture) {
+        nb[move.epCapture[0]][move.epCapture[1]] = null;
+      }
+
+      if (move.doublePush) {
+        nextMeta.ep = [(fr + tr) / 2, fc];
+      }
+
+      if (move.promo) {
+        piece = piece[0] + (promoPiece || "Q");
+      }
+
+      nb[tr][tc] = piece;
+
+      if (piece === "wK") { nextMeta.castling.wK = false; nextMeta.castling.wQ = false; }
+      if (piece === "bK") { nextMeta.castling.bK = false; nextMeta.castling.bQ = false; }
+      if ((fr === 7 && fc === 7) || (tr === 7 && tc === 7)) nextMeta.castling.wK = false;
+      if ((fr === 7 && fc === 0) || (tr === 7 && tc === 0)) nextMeta.castling.wQ = false;
+      if ((fr === 0 && fc === 7) || (tr === 0 && tc === 7)) nextMeta.castling.bK = false;
+      if ((fr === 0 && fc === 0) || (tr === 0 && tc === 0)) nextMeta.castling.bQ = false;
+
+      return { board: nb, meta: nextMeta };
+    }
+
+    function getChessLegalMoves(board, side, meta) {
+      return getPseudoChessMoves(board, side, meta).filter(m => {
+        const sim = applyChessMoveWithMeta(board, m, meta, "Q");
+        return !isKingInCheck(sim.board, side);
+      });
+    }
+
+    // =========================================================================
+    // 2. TO'LIQ SHASHKA (KETMA-KET KO'P URISH + DAMKA + MAJBURIY URISH)
+    // =========================================================================
     function initCheckersBoard() {
       const b = Array.from({ length: 8 }, () => Array(8).fill(null));
       for (let r = 0; r < 8; r++) {
@@ -464,133 +698,99 @@
       return b;
     }
 
-    function getCheckersMoves(board, side) {
+    function getPieceCheckersCaptures(board, r, c) {
+      const p = board[r][c];
+      if (!p) return [];
+      const prefix = p[0];
+      const opp = prefix === "w" ? "b" : "w";
+      const isKing = p.endsWith("K");
+      const caps = [];
+
+      for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
+        if (!isKing) {
+          const mr = r + dr, mc = c + dc;
+          const jr = r + dr * 2, jc = c + dc * 2;
+          if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && !board[jr][jc] && board[mr][mc] && board[mr][mc].startsWith(opp)) {
+            caps.push({ from: [r, c], to: [jr, jc], cap: [mr, mc] });
+          }
+        } else {
+          let step = 1, foundOpp = null;
+          while (true) {
+            const nr = r + dr * step, nc = c + dc * step;
+            if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
+            const cell = board[nr][nc];
+            if (!cell) {
+              if (foundOpp) {
+                caps.push({ from: [r, c], to: [nr, nc], cap: foundOpp });
+              }
+            } else if (cell.startsWith(prefix)) {
+              break;
+            } else {
+              if (foundOpp) break;
+              foundOpp = [nr, nc];
+            }
+            step++;
+          }
+        }
+      }
+      return caps;
+    }
+
+    function getCheckersLegalMoves(board, side, lockedSq = null) {
       const prefix = side === "white" ? "w" : "b";
-      const opp = side === "white" ? "b" : "w";
-      let captures = [], normals = [];
+
+      if (lockedSq) {
+        return getPieceCheckersCaptures(board, lockedSq[0], lockedSq[1]);
+      }
+
+      let allCaptures = [];
+      let allNormals = [];
+
       for (let r = 0; r < 8; r++) {
         for (let c = 0; c < 8; c++) {
           const p = board[r][c];
           if (!p || !p.startsWith(prefix)) continue;
+
+          const caps = getPieceCheckersCaptures(board, r, c);
+          allCaptures.push(...caps);
+
           const isKing = p.endsWith("K");
           for (const [dr, dc] of [[-1,-1],[-1,1],[1,-1],[1,1]]) {
             if (!isKing) {
               const forward = side === "white" ? -1 : 1;
               const nr = r + dr, nc = c + dc;
               if (dr === forward && nr >= 0 && nr < 8 && nc >= 0 && nc < 8 && !board[nr][nc]) {
-                normals.push({ from: [r, c], to: [nr, nc], cap: null });
-              }
-              const jr = r + dr * 2, jc = c + dc * 2;
-              if (jr >= 0 && jr < 8 && jc >= 0 && jc < 8 && !board[jr][jc] && board[nr][nc] && board[nr][nc].startsWith(opp)) {
-                captures.push({ from: [r, c], to: [jr, jc], cap: [nr, nc] });
+                allNormals.push({ from: [r, c], to: [nr, nc], cap: null });
               }
             } else {
-              let step = 1, foundOpp = null;
+              let step = 1;
               while (true) {
                 const nr = r + dr * step, nc = c + dc * step;
-                if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8) break;
-                const cell = board[nr][nc];
-                if (!cell) {
-                  if (!foundOpp) normals.push({ from: [r, c], to: [nr, nc], cap: null });
-                  else captures.push({ from: [r, c], to: [nr, nc], cap: foundOpp });
-                } else if (cell.startsWith(prefix)) break;
-                else { if (foundOpp) break; foundOpp = [nr, nc]; }
+                if (nr < 0 || nr >= 8 || nc < 0 || nc >= 8 || board[nr][nc]) break;
+                allNormals.push({ from: [r, c], to: [nr, nc], cap: null });
                 step++;
               }
             }
           }
         }
       }
-      return captures.length > 0 ? captures : normals;
+
+      return allCaptures.length > 0 ? allCaptures : allNormals;
     }
 
-    function getPseudoChessMoves(board, side) {
-      const prefix = side === "white" ? "w" : "b";
-      const opp = side === "white" ? "b" : "w";
-      const moves = [];
-      const inB = (r, c) => r >= 0 && r < 8 && c >= 0 && c < 8;
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          const p = board[r][c];
-          if (!p || !p.startsWith(prefix)) continue;
-          const type = p[1];
-          if (type === "P") {
-            const dir = side === "white" ? -1 : 1;
-            const startR = side === "white" ? 6 : 1;
-            if (inB(r + dir, c) && !board[r + dir][c]) {
-              moves.push({ from: [r, c], to: [r + dir, c] });
-              if (r === startR && !board[r + 2 * dir][c]) moves.push({ from: [r, c], to: [r + 2 * dir, c] });
-            }
-            for (const dc of [-1, 1]) {
-              if (inB(r + dir, c + dc) && board[r + dir][c + dc] && board[r + dir][c + dc].startsWith(opp)) {
-                moves.push({ from: [r, c], to: [r + dir, c + dc] });
-              }
-            }
-          } else if (type === "N") {
-            for (const [dr, dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]]) {
-              const nr = r + dr, nc = c + dc;
-              if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) moves.push({ from: [r, c], to: [nr, nc] });
-            }
-          } else if (type === "K") {
-            for (let dr = -1; dr <= 1; dr++) {
-              for (let dc = -1; dc <= 1; dc++) {
-                if (!dr && !dc) continue;
-                const nr = r + dr, nc = c + dc;
-                if (inB(nr, nc) && (!board[nr][nc] || board[nr][nc].startsWith(opp))) moves.push({ from: [r, c], to: [nr, nc] });
-              }
-            }
-          } else {
-            const dirs = [];
-            if (type === "R" || type === "Q") dirs.push([-1,0],[1,0],[0,-1],[0,1]);
-            if (type === "B" || type === "Q") dirs.push([-1,-1],[-1,1],[1,-1],[1,1]);
-            for (const [dr, dc] of dirs) {
-              let nr = r + dr, nc = c + dc;
-              while (inB(nr, nc)) {
-                if (!board[nr][nc]) moves.push({ from: [r, c], to: [nr, nc] });
-                else { if (board[nr][nc].startsWith(opp)) moves.push({ from: [r, c], to: [nr, nc] }); break; }
-                nr += dr; nc += dc;
-              }
-            }
-          }
-        }
-      }
-      return moves;
-    }
-
-    function applyChessOrCheckersMove(board, move, game) {
+    function applyCheckersSingleStep(board, move) {
       const nb = cloneBoard(board);
       const [fr, fc] = move.from;
       const [tr, tc] = move.to;
       let piece = nb[fr][fc];
       nb[fr][fc] = null;
-      if (game === "checkers") {
-        if (move.cap) nb[move.cap[0]][move.cap[1]] = null;
-        if (piece === "wM" && tr === 0) piece = "wK";
-        if (piece === "bM" && tr === 7) piece = "bK";
-      } else {
-        if (piece === "wP" && tr === 0) piece = "wQ";
-        if (piece === "bP" && tr === 7) piece = "bQ";
+      if (move.cap) {
+        nb[move.cap[0]][move.cap[1]] = null;
       }
+      if (piece === "wM" && tr === 0) piece = "wK";
+      if (piece === "bM" && tr === 7) piece = "bK";
       nb[tr][tc] = piece;
       return nb;
-    }
-
-    function isKingInCheck(board, side) {
-      const kingCode = side === "white" ? "wK" : "bK";
-      let kr = -1, kc = -1;
-      for (let r = 0; r < 8; r++) {
-        for (let c = 0; c < 8; c++) {
-          if (board[r][c] === kingCode) { kr = r; kc = c; }
-        }
-      }
-      if (kr === -1) return true;
-      const opp = side === "white" ? "black" : "white";
-      return getPseudoChessMoves(board, opp).some(m => m.to[0] === kr && m.to[1] === kc);
-    }
-
-    function getChessCheckersLegal(board, side, game) {
-      if (game === "checkers") return getCheckersMoves(board, side);
-      return getPseudoChessMoves(board, side).filter(m => !isKingInCheck(applyChessOrCheckersMove(board, m, "chess"), side));
     }
 
     // =========================================================================
@@ -674,7 +874,6 @@
       u.discard.push(card);
       u.currentColor = card.c === "wild" ? chosenColor : card.c;
 
-      // UNO! tugmasi tekshiruvi: 1 ta karta qolganda UNO bosilmagan bo'lsa +2 jarima
       let penaltyText = "";
       if (myHand.length === 1 && !u.unoCalled[state.mySide]) {
         drawFromUnoDeck(u, state.mySide, 2);
@@ -766,7 +965,7 @@
     }
 
     // =========================================================================
-    // 4. TIC-TAC-TOE (3x3) & 5. GOMOKU (9x9) & 7. CONNECT 4 (7x6)
+    // 4. TIC-TAC-TOE & 5. GOMOKU & 7. CONNECT 4
     // =========================================================================
     function checkLineWin(board, rows, cols, need, val) {
       const dirs = [[0,1],[1,0],[1,1],[1,-1]];
@@ -799,7 +998,6 @@
       }
 
       if (game === "connect4") {
-        // Pastki bo'sh katakni topish
         let targetR = -1;
         for (let row = 5; row >= 0; row--) {
           if (!state.board[row][c]) { targetR = row; break; }
@@ -876,7 +1074,7 @@
         const g = Array.from({ length: 8 }, () => Array(8).fill(0));
         let sid = 1;
         for (const len of [3, 2, 2, 1, 1, 1]) {
-          for (let tries = 0; tries < 200; tries++) {
+          for (let tries = 0; tries < 250; tries++) {
             const h = Math.random() < 0.5;
             const r = Math.floor(Math.random() * (h ? 8 : 9 - len));
             const c = Math.floor(Math.random() * (h ? 9 - len : 8));
@@ -1082,7 +1280,7 @@
     }
 
     // =========================================================================
-    // 9. 2048 & 10. SAPYOR (MINESWEEPER)
+    // 9. 2048 & 10. SAPYOR
     // =========================================================================
     function init2048() {
       const b = Array.from({ length: 4 }, () => Array(4).fill(0));
@@ -1226,8 +1424,57 @@
     }
 
     // =========================================================================
-    // UNIVERSAL ARENA RENDERER
+    // INVITE UI & ARENA RENDERER
     // =========================================================================
+    function renderInvites() {
+      const area = document.getElementById("invites-area");
+      let html = "";
+
+      for (const inv of state.incomingInvites) {
+        html += `
+          <div class="invite-box">
+            <div style="font-size:13px; font-weight:700;">⚔️ ${inv.from_name} (${inv.from_elo} Elo) sizni chaqirdi!</div>
+            <div class="p-meta" style="margin-top:2px;">O'yin: <strong>${inv.game_label}</strong></div>
+            <div class="invite-actions">
+              <button style="background:var(--green); color:#052e16;" onclick="respondInvite('${inv.id}', 'accept')">✅ Qabul qilish</button>
+              <button style="background:var(--red); color:#fff;" onclick="respondInvite('${inv.id}', 'decline')">❌ Rad etish</button>
+            </div>
+          </div>`;
+      }
+
+      for (const inv of state.outgoingInvites) {
+        html += `
+          <div class="invite-box outgoing">
+            <div style="font-size:12px; font-weight:700;">⏳ ${inv.to_name} javobi kutilmoqda...</div>
+            <div class="p-meta" style="margin-top:2px;">O'yin: <strong>${inv.game_label}</strong></div>
+            <div class="invite-actions">
+              <button style="background:var(--card-2); color:#fff;" onclick="respondInvite('${inv.id}', 'cancel')">Bekor qilish</button>
+            </div>
+          </div>`;
+      }
+
+      area.innerHTML = html;
+    }
+
+    async function respondInvite(invId, action) {
+      const res = await fetch("/api/invite_respond", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invite_id: invId, user_id: tgUser.id, action })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Xatolik yuz berdi");
+      } else if (action === "accept") {
+        showToast("O'yin boshlandi!");
+      } else if (action === "decline") {
+        showToast("Taklif rad etildi.");
+      } else {
+        showToast("Taklif bekor qilindi.");
+      }
+      await syncState();
+    }
+
     const CHESS_GLYPHS = {
       wK: "♔", wQ: "♕", wR: "♖", wB: "♗", wN: "♘", wP: "♙",
       bK: "♚", bQ: "♛", bR: "♜", bB: "♝", bN: "♞", bP: "♟"
@@ -1236,8 +1483,14 @@
     function renderArena() {
       const arena = document.getElementById("game-arena");
       const sub = document.getElementById("sub-status");
+      const promoArea = document.getElementById("promo-area");
+      const drawArea = document.getElementById("draw-offer-area");
       const ctrls = document.getElementById("game-controls");
+      const btnDraw = document.getElementById("btn-draw");
       const game = state.soloMode ? state.selectedGame : (state.match ? state.match.game : null);
+
+      promoArea.innerHTML = "";
+      drawArea.innerHTML = "";
 
       if (!game) {
         arena.innerHTML = `<p class="p-meta" style="margin-top:20px;">O'yinlar bo'limidan biror o'yinni tanlang.</p>`;
@@ -1249,6 +1502,39 @@
       const isSoloOnly = (game === "2048" || game === "minesweeper");
       ctrls.style.display = isSoloOnly ? "none" : "flex";
 
+      if (!state.soloMode && state.match && state.match.draw_offer) {
+        const offerSide = state.match.draw_offer;
+        const oppSide = state.mySide === "white" ? "black" : "white";
+        const oppName = state.mySide === "white" ? state.match.black_name : state.match.white_name;
+        if (offerSide === oppSide) {
+          drawArea.innerHTML = `
+            <div class="invite-box" style="margin-bottom:8px;">
+              <div style="font-size:12px; font-weight:700;">🤝 ${oppName} durang taklif qilmoqda!</div>
+              <div class="p-meta" style="margin-top:2px;">Rozi bo'lsangiz o'yin durang bilan yakunlanadi.</div>
+              <div class="invite-actions">
+                <button style="background:var(--green); color:#052e16;" onclick="respondDraw('accept')">✅ Qabul qilish</button>
+                <button style="background:var(--red); color:#fff;" onclick="respondDraw('decline')">❌ Rad etish</button>
+              </div>
+            </div>`;
+        } else if (offerSide === state.mySide) {
+          drawArea.innerHTML = `
+            <div class="invite-box outgoing" style="margin-bottom:8px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <span style="font-size:12px; font-weight:700;">⏳ Durang taklifi yuborildi...</span>
+              <button class="btn btn-secondary" style="padding:5px 9px;" onclick="respondDraw('cancel')">Bekor qilish</button>
+            </div>`;
+        }
+      }
+
+      if (btnDraw) {
+        if (!state.soloMode && state.match && state.match.draw_offer === state.mySide) {
+          btnDraw.disabled = true;
+          btnDraw.textContent = "⏳ Kutilmoqda...";
+        } else {
+          btnDraw.disabled = false;
+          btnDraw.textContent = "🤝 Durang";
+        }
+      }
+
       if (!isSoloOnly) {
         document.getElementById("turn-indicator").textContent =
           state.turn === state.mySide ? "🟢 Sizning navbatingiz" : "⏳ Raqib navbati";
@@ -1258,7 +1544,35 @@
 
       // 1 & 2: CHESS / CHECKERS
       if (game === "chess" || game === "checkers") {
-        sub.style.display = "none";
+        if (game === "chess") {
+          const inChk = isKingInCheck(state.board, state.turn);
+          if (inChk) {
+            sub.style.display = "block";
+            sub.textContent = "⚠️ SHOH! Qirol xavf ostida!";
+          } else {
+            sub.style.display = "none";
+          }
+
+          if (state.pendingPromoMove) {
+            const pPref = state.mySide === "white" ? "w" : "b";
+            promoArea.innerHTML = `
+              <div class="promo-bar">
+                <span style="font-size:12px;">Figurani tanlang:</span>
+                <button class="promo-btn" onclick="completeChessPromotion('Q')">${CHESS_GLYPHS[pPref + 'Q']}</button>
+                <button class="promo-btn" onclick="completeChessPromotion('R')">${CHESS_GLYPHS[pPref + 'R']}</button>
+                <button class="promo-btn" onclick="completeChessPromotion('B')">${CHESS_GLYPHS[pPref + 'B']}</button>
+                <button class="promo-btn" onclick="completeChessPromotion('N')">${CHESS_GLYPHS[pPref + 'N']}</button>
+              </div>`;
+          }
+        } else {
+          if (state.lockedPieceSq) {
+            sub.style.display = "block";
+            sub.textContent = "🔥 Ketma-ket urish! Shu dona bilan yana uring!";
+          } else {
+            sub.style.display = "none";
+          }
+        }
+
         const flip = (!state.soloMode && state.mySide === "black");
         let html = `<div class="board-8">`;
         for (let vr = 0; vr < 8; vr++) {
@@ -1493,6 +1807,61 @@
       }
     }
 
+    // =========================================================================
+    // SHAXMAT VA SHASHKA YURISH HANDLERI (KO'P URISH + ROKIROVKA + PROMOTION)
+    // =========================================================================
+    async function finalizeChessMove(move, promoChoice = "Q") {
+      const res = applyChessMoveWithMeta(state.board, move, state.gState || defaultChessMeta(), promoChoice);
+      state.board = res.board;
+      state.gState = res.meta;
+      state.selectedSq = null;
+      state.validMoves = [];
+      state.pendingPromoMove = null;
+
+      const nextTurn = state.turn === "white" ? "black" : "white";
+      state.turn = nextTurn;
+      renderArena();
+
+      const oppLegal = getChessLegalMoves(state.board, nextTurn, state.gState);
+      if (oppLegal.length === 0) {
+        if (isKingInCheck(state.board, nextTurn)) {
+          await finishCurrentGame(state.mySide, "SHOH VA MOT! Ajoyib g'alaba!");
+        } else {
+          await finishCurrentGame("draw", "PAT! O'yin durang bilan yakunlandi.");
+        }
+        return;
+      }
+
+      if (state.soloMode) {
+        setTimeout(() => {
+          const aiMoves = getChessLegalMoves(state.board, "black", state.gState);
+          if (aiMoves.length > 0) {
+            const captures = aiMoves.filter(m => state.board[m.to[0]][m.to[1]] !== null);
+            const pool = captures.length > 0 ? captures : aiMoves;
+            const pick = pool[Math.floor(Math.random() * pool.length)];
+            const aiRes = applyChessMoveWithMeta(state.board, pick, state.gState, "Q");
+            state.board = aiRes.board;
+            state.gState = aiRes.meta;
+            state.turn = "white";
+            renderArena();
+
+            const myLegal = getChessLegalMoves(state.board, "white", state.gState);
+            if (myLegal.length === 0) {
+              if (isKingInCheck(state.board, "white")) finishCurrentGame("black", "Bot mot qildi!");
+              else finishCurrentGame("draw", "Pat — Durang!");
+            }
+          }
+        }, 420);
+      } else {
+        await pushOnlineMove(state.board, state.gState, nextTurn);
+      }
+    }
+
+    function completeChessPromotion(pieceChar) {
+      if (!state.pendingPromoMove) return;
+      finalizeChessMove(state.pendingPromoMove, pieceChar);
+    }
+
     async function onChessCheckersClick(r, c) {
       if (!state.board) return;
       if (!state.soloMode && state.turn !== state.mySide) {
@@ -1502,30 +1871,79 @@
       const game = state.soloMode ? state.selectedGame : state.match.game;
       const move = state.validMoves.find(m => m.to[0] === r && m.to[1] === c);
 
+      if (game === "chess") {
+        if (move) {
+          if (move.promo) {
+            state.pendingPromoMove = move;
+            renderArena();
+            return;
+          }
+          await finalizeChessMove(move, "Q");
+          return;
+        }
+        state.pendingPromoMove = null;
+        const piece = state.board[r][c];
+        const prefix = state.mySide === "white" ? "w" : "b";
+        if (piece && piece.startsWith(prefix)) {
+          const allLegal = getChessLegalMoves(state.board, state.mySide, state.gState || defaultChessMeta());
+          state.selectedSq = [r, c];
+          state.validMoves = allLegal.filter(m => m.from[0] === r && m.from[1] === c);
+        } else {
+          state.selectedSq = null;
+          state.validMoves = [];
+        }
+        renderArena();
+        return;
+      }
+
       if (move) {
-        state.board = applyChessOrCheckersMove(state.board, move, game);
+        state.board = applyCheckersSingleStep(state.board, move);
+
+        if (move.cap) {
+          const nextCaps = getPieceCheckersCaptures(state.board, move.to[0], move.to[1]);
+          if (nextCaps.length > 0) {
+            state.lockedPieceSq = [move.to[0], move.to[1]];
+            state.selectedSq = [move.to[0], move.to[1]];
+            state.validMoves = nextCaps;
+            showToast("🔥 Ketma-ket urish! Yana uring!");
+            renderArena();
+            return;
+          }
+        }
+
+        state.lockedPieceSq = null;
         state.selectedSq = null;
         state.validMoves = [];
         const nextTurn = state.turn === "white" ? "black" : "white";
         state.turn = nextTurn;
         renderArena();
 
-        if (getChessCheckersLegal(state.board, nextTurn, game).length === 0) {
+        if (getCheckersLegalMoves(state.board, nextTurn, null).length === 0) {
           await finishCurrentGame(state.mySide, "Ajoyib g'alaba!");
           return;
         }
 
         if (state.soloMode) {
           setTimeout(() => {
-            const aiMoves = getChessCheckersLegal(state.board, "black", game);
-            if (aiMoves.length > 0) {
+            let botLocked = null;
+            while (true) {
+              const aiMoves = getCheckersLegalMoves(state.board, "black", botLocked);
+              if (aiMoves.length === 0) break;
               const pick = aiMoves[Math.floor(Math.random() * aiMoves.length)];
-              state.board = applyChessOrCheckersMove(state.board, pick, game);
-              state.turn = "white";
-              renderArena();
-              if (getChessCheckersLegal(state.board, "white", game).length === 0) {
-                finishCurrentGame("black", "Bot yutdi!");
+              state.board = applyCheckersSingleStep(state.board, pick);
+              if (pick.cap) {
+                const more = getPieceCheckersCaptures(state.board, pick.to[0], pick.to[1]);
+                if (more.length > 0) {
+                  botLocked = [pick.to[0], pick.to[1]];
+                  continue;
+                }
               }
+              break;
+            }
+            state.turn = "white";
+            renderArena();
+            if (getCheckersLegalMoves(state.board, "white", null).length === 0) {
+              finishCurrentGame("black", "Bot yutdi!");
             }
           }, 420);
         } else {
@@ -1534,12 +1952,20 @@
         return;
       }
 
+      if (state.lockedPieceSq) {
+        showToast("Avval ketma-ket urishni yakunlang!");
+        return;
+      }
+
       const piece = state.board[r][c];
       const prefix = state.mySide === "white" ? "w" : "b";
       if (piece && piece.startsWith(prefix)) {
-        const allLegal = getChessCheckersLegal(state.board, state.mySide, game);
+        const allLegal = getCheckersLegalMoves(state.board, state.mySide, null);
         state.selectedSq = [r, c];
         state.validMoves = allLegal.filter(m => m.from[0] === r && m.from[1] === c);
+        if (state.validMoves.length === 0 && allLegal.some(m => m.cap)) {
+          showToast("⚠️ Urish majburiy! Ura oladigan donani tanlang.");
+        }
       } else {
         state.selectedSq = null;
         state.validMoves = [];
@@ -1570,13 +1996,18 @@
       state.turn = "white";
       state.selectedSq = null;
       state.validMoves = [];
+      state.lockedPieceSq = null;
+      state.pendingPromoMove = null;
       state.pendingWildIdx = null;
       state.board = null;
       state.gState = null;
 
-      if (g === "chess") state.board = initChessBoard();
-      else if (g === "checkers") state.board = initCheckersBoard();
-      else if (g === "uno") state.gState = initUnoSoloState();
+      if (g === "chess") {
+        state.board = initChessBoard();
+        state.gState = defaultChessMeta();
+      } else if (g === "checkers") {
+        state.board = initCheckersBoard();
+      } else if (g === "uno") state.gState = initUnoSoloState();
       else if (g === "tictactoe") state.board = Array.from({ length: 3 }, () => Array(3).fill(null));
       else if (g === "gomoku") state.board = Array.from({ length: 9 }, () => Array(9).fill(null));
       else if (g === "battleship") state.gState = initBattleshipSolo();
@@ -1605,7 +2036,7 @@
         showToast(data.error || "Taklif yuborilmadi");
         return;
       }
-      showToast("Taklif yuborildi! O'yin boshlandi.");
+      showToast("📨 Taklif yuborildi! Raqib qabul qilishini kuting.");
       await syncState();
     }
 
@@ -1622,6 +2053,7 @@
       state.match = null;
       state.board = null;
       state.gState = null;
+      state.lockedPieceSq = null;
       switchTab("lobby");
       await syncState();
     }
@@ -1632,7 +2064,57 @@
     }
 
     async function offerDraw() {
-      await finishCurrentGame("draw", "O'yin durang bilan yakunlandi!");
+      if (state.soloMode) {
+        await finishCurrentGame("draw", "Mashq o'yini durang bilan yakunlandi!");
+        return;
+      }
+      if (!state.match) return;
+      const res = await fetch("/api/draw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          match_id: state.match.id,
+          user_id: tgUser.id,
+          action: "offer"
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Durang taklif qilib bo'lmadi");
+        return;
+      }
+      if (data.accepted) {
+        showToast("🤝 O'yin durang bilan yakunlandi!");
+      } else {
+        showToast("🤝 Durang taklifi raqibga yuborildi!");
+      }
+      await syncState();
+    }
+
+    async function respondDraw(action) {
+      if (!state.match) return;
+      const res = await fetch("/api/draw", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          match_id: state.match.id,
+          user_id: tgUser.id,
+          action: action
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        showToast(data.error || "Xatolik yuz berdi");
+        return;
+      }
+      if (action === "accept") {
+        showToast("🤝 Durang qabul qilindi!");
+      } else if (action === "decline") {
+        showToast("❌ Durang taklifi rad etildi.");
+      } else {
+        showToast("Durang taklifi bekor qilindi.");
+      }
+      await syncState();
     }
 
     function showLb(tab) {
@@ -1666,6 +2148,8 @@
 
         state.me = data.me;
         state.players = data.players || [];
+        state.incomingInvites = data.incoming_invites || [];
+        state.outgoingInvites = data.outgoing_invites || [];
         state.leaderboards = data.leaderboards || { elo: [], daily: [], weekly: [] };
 
         if (state.me) {
@@ -1673,6 +2157,8 @@
           document.getElementById("ui-group").textContent = "Guruh: " + (state.me.group || "Tanlanmagan");
           document.getElementById("ui-elo").textContent = state.me.elo + " Elo";
         }
+
+        renderInvites();
 
         const myBusy = Boolean(state.me && state.me.active_match);
         const others = state.players.filter(p => String(p.id) !== String(tgUser.id));
@@ -1683,8 +2169,9 @@
           pList.innerHTML = others.map(p => {
             const dot = p.busy ? "dot-busy" : (p.online ? "dot-on" : "dot-off");
             const st = p.busy ? "O'yinda band" : (p.online ? "Onlayn" : "Oflayn");
-            const disabled = (myBusy || p.busy) ? "disabled" : "";
-            const btnText = p.busy ? "Band" : "Taklif";
+            const alreadyInvited = state.outgoingInvites.some(inv => String(inv.to_id) === String(p.id));
+            const disabled = (myBusy || p.busy || alreadyInvited) ? "disabled" : "";
+            const btnText = p.busy ? "Band" : (alreadyInvited ? "Kutilmoqda" : "Taklif");
             return `
               <div class="player-row">
                 <div>
@@ -1702,33 +2189,47 @@
         if (data.active_match && data.active_match.status === "active") {
           const m = data.active_match;
           const isNew = !state.match || state.match.id !== m.id;
+          const prevDrawOffer = state.match ? state.match.draw_offer : null;
           state.soloMode = false;
           state.match = m;
           state.mySide = String(m.white) === String(tgUser.id) ? "white" : "black";
           state.turn = m.turn;
 
+          if (!isNew && prevDrawOffer === state.mySide && !m.draw_offer) {
+            showToast("❌ Raqib durang taklifini rad etdi.");
+          }
+
           if (m.game === "uno" || m.game === "battleship") {
             state.gState = m.state;
+          } else if (m.game === "chess") {
+            state.gState = m.state || defaultChessMeta();
+            if (!m.board) state.board = initChessBoard();
+            else if (!state.pendingPromoMove) state.board = m.board;
           } else if (!m.board) {
-            if (m.game === "chess") state.board = initChessBoard();
-            else if (m.game === "checkers") state.board = initCheckersBoard();
+            if (m.game === "checkers") state.board = initCheckersBoard();
             else if (m.game === "tictactoe") state.board = Array.from({ length: 3 }, () => Array(3).fill(null));
             else if (m.game === "gomoku") state.board = Array.from({ length: 9 }, () => Array(9).fill(null));
             else if (m.game === "connect4") state.board = Array.from({ length: 6 }, () => Array(7).fill(null));
             else if (m.game === "reversi") state.board = initReversiBoard();
-          } else {
+          } else if (!state.lockedPieceSq) {
             state.board = m.board;
           }
 
           const gObj = GAMES.find(x => x.id === m.game) || { ico: "🎮", name: m.game };
           document.getElementById("match-title").textContent = `${gObj.ico} ${gObj.name}: ${m.white_name} vs ${m.black_name}`;
-          if (isNew) switchTab("board");
+          if (isNew) {
+            state.selectedSq = null;
+            state.validMoves = [];
+            state.lockedPieceSq = null;
+            switchTab("board");
+          }
           renderArena();
         } else if (!state.soloMode && state.match) {
           showToast("O'yin yakunlandi!");
           state.match = null;
           state.board = null;
           state.gState = null;
+          state.lockedPieceSq = null;
           switchTab("lobby");
         }
       } catch (e) {

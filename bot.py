@@ -24,7 +24,7 @@ from aiogram.types import (
 )
 
 # =====================================================================
-# SOZLAMALAR (Kerak bo'lsa shu yerdan tahrirlashingiz mumkin)
+# SOZLAMALAR
 # =====================================================================
 BOT_TOKEN = os.getenv("BOT_TOKEN", "BU_YERGA_BOT_TOKENNI_QOYING")
 WEBAPP_URL = os.getenv("RENDER_EXTERNAL_URL", "https://localhost:10000").rstrip("/")
@@ -98,10 +98,11 @@ def load_data() -> dict:
                 data = json.load(f)
                 data.setdefault("users", {})
                 data.setdefault("matches", {})
+                data.setdefault("invites", {})
                 return data
         except Exception as e:
             logger.error(f"JSON o'qishda xatolik: {e}")
-    return {"users": {}, "matches": {}}
+    return {"users": {}, "matches": {}, "invites": {}}
 
 
 def save_data(data: dict) -> None:
@@ -156,10 +157,16 @@ def touch_user(user_id: int, full_name: str = "", username: str = "", group: str
     return DB["users"][uid]
 
 
-def cleanup_stale_matches() -> None:
-    """20 daqiqadan ortiq harakatsiz qolgan o'yinlarni avtomatik yopish."""
+def cleanup_stale() -> None:
+    """Eski takliflarni (3 daqiqa) va harakatsiz o'yinlarni (20 daqiqa) tozalash."""
     ts = int(time.time())
     changed = False
+
+    for iid, inv in list(DB["invites"].items()):
+        if inv.get("status") == "pending" and ts - inv.get("created_at", ts) > 180:
+            inv["status"] = "expired"
+            changed = True
+
     for mid, m in list(DB["matches"].items()):
         if m.get("status") == "active" and ts - m.get("updated_at", ts) > 1200:
             m["status"] = "aborted"
@@ -168,6 +175,7 @@ def cleanup_stale_matches() -> None:
                     if DB["users"][str(pid)].get("active_match") == mid:
                         DB["users"][str(pid)]["active_match"] = None
             changed = True
+
     if changed:
         save_data(DB)
 
@@ -208,8 +216,7 @@ def build_battleship_initial_state() -> dict:
         grid = [[0] * 8 for _ in range(8)]
         ship_id = 1
         for length in [3, 2, 2, 1, 1, 1]:
-            placed = False
-            for _ in range(200):
+            for _ in range(250):
                 horiz = random.choice([True, False])
                 r = random.randint(0, 7 if horiz else 8 - length)
                 c = random.randint(0, 8 - length if horiz else 7)
@@ -225,23 +232,64 @@ def build_battleship_initial_state() -> dict:
                     for cr, cc in coords:
                         grid[cr][cc] = ship_id
                     ship_id += 1
-                    placed = True
                     break
-            if not placed:
-                pass
         return grid
 
     return {
-        "fleets": {
-            "white": gen_fleet(),
-            "black": gen_fleet(),
-        },
+        "fleets": {"white": gen_fleet(), "black": gen_fleet()},
         "shots": {
-            "white": [[0] * 8 for _ in range(8)],  # 0=nomalum, 1=xato, 2=tegdi
+            "white": [[0] * 8 for _ in range(8)],
             "black": [[0] * 8 for _ in range(8)],
         },
         "lastAction": "Kemalar joylashtirildi. Hujumni boshlang!",
     }
+
+
+def start_accepted_match(from_id: str, to_id: str, game: str) -> dict:
+    sender = DB["users"][from_id]
+    target = DB["users"][to_id]
+
+    init_state = None
+    if game == "uno":
+        init_state = build_uno_initial_state()
+    elif game == "battleship":
+        init_state = build_battleship_initial_state()
+    elif game == "chess":
+        init_state = {
+            "castling": {"wK": True, "wQ": True, "bK": True, "bQ": True},
+            "ep": None,
+        }
+
+    match_id = uuid.uuid4().hex[:10]
+    ts = int(time.time())
+    match = {
+        "id": match_id,
+        "game": game,
+        "white": int(from_id),
+        "black": int(to_id),
+        "white_name": sender["name"],
+        "black_name": target["name"],
+        "turn": "white",
+        "board": None,
+        "state": init_state,
+        "last_move": None,
+        "draw_offer": None,
+        "status": "active",
+        "winner": None,
+        "created_at": ts,
+        "updated_at": ts,
+    }
+    DB["matches"][match_id] = match
+    sender["active_match"] = match_id
+    target["active_match"] = match_id
+
+    for inv in DB["invites"].values():
+        if inv.get("status") == "pending":
+            if inv["from_id"] in (from_id, to_id) or inv["to_id"] in (from_id, to_id):
+                inv["status"] = "cancelled"
+
+    save_data(DB)
+    return match
 
 
 def apply_match_result(match: dict, winner_side: str) -> dict:
@@ -288,6 +336,7 @@ def apply_match_result(match: dict, winner_side: str) -> dict:
             b_user["daily_pts"] += 5
             b_user["weekly_pts"] += 5
 
+    match["draw_offer"] = None
     match["status"] = "finished"
     match["winner"] = winner_side
     match["updated_at"] = int(time.time())
@@ -380,6 +429,101 @@ async def cb_set_group(callback: CallbackQuery):
     await callback.answer()
 
 
+@router.callback_query(F.data.startswith("inv_accept:"))
+async def cb_invite_accept(callback: CallbackQuery):
+    cleanup_stale()
+    inv_id = callback.data.split(":", 1)[1]
+    inv = DB["invites"].get(inv_id)
+    uid = str(callback.from_user.id)
+
+    if not inv or inv.get("status") != "pending":
+        await callback.answer("Bu taklif muddati tugagan yoki allaqachon ko'rib chiqilgan.", show_alert=True)
+        try:
+            await callback.message.edit_reply_markup(reply_markup=None)
+        except Exception:
+            pass
+        return
+
+    if inv["to_id"] != uid:
+        await callback.answer("Bu taklif siz uchun emas!", show_alert=True)
+        return
+
+    sender = DB["users"].get(inv["from_id"])
+    target = DB["users"].get(uid)
+    if not sender or not target:
+        await callback.answer("O'yinchi topilmadi.", show_alert=True)
+        return
+
+    if sender.get("active_match") or target.get("active_match"):
+        inv["status"] = "cancelled"
+        save_data(DB)
+        await callback.answer("O'yinchilardan biri hozir boshqa o'yinda band!", show_alert=True)
+        return
+
+    inv["status"] = "accepted"
+    match = start_accepted_match(inv["from_id"], uid, inv["game"])
+    game_label = GAME_LABELS.get(inv["game"], inv["game"])
+
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text=f"🎮 O'yinga kirish ({game_label})", web_app=WebAppInfo(url=WEBAPP_URL))]
+        ]
+    )
+
+    await callback.message.edit_text(
+        f"✅ Taklif qabul qilindi! <b>{game_label}</b> o'yini boshlandi.\n"
+        f"⚪ Oqlar: <b>{sender['name']}</b>\n"
+        f"⚫ Qoralar: <b>{target['name']}</b>",
+        reply_markup=kb,
+        parse_mode=ParseMode.HTML,
+    )
+    await callback.answer("O'yin boshlandi!")
+
+    try:
+        await callback.bot.send_message(
+            chat_id=int(inv["from_id"]),
+            text=(
+                f"✅ <b>{target['name']}</b> taklifingizni qabul qildi!\n"
+                f"🎮 <b>{game_label}</b> o'yini boshlandi — sizning yurishingiz!"
+            ),
+            reply_markup=kb,
+            parse_mode=ParseMode.HTML,
+        )
+    except Exception as e:
+        logger.warning(f"Taklif yuboruvchiga xabar ketmadi: {e}")
+
+
+@router.callback_query(F.data.startswith("inv_decline:"))
+async def cb_invite_decline(callback: CallbackQuery):
+    inv_id = callback.data.split(":", 1)[1]
+    inv = DB["invites"].get(inv_id)
+    uid = str(callback.from_user.id)
+
+    if not inv or inv.get("status") != "pending":
+        await callback.answer("Taklif allaqachon yopilgan.")
+        return
+    if inv["to_id"] != uid:
+        await callback.answer("Bu taklif siz uchun emas!", show_alert=True)
+        return
+
+    inv["status"] = "declined"
+    save_data(DB)
+    target = DB["users"].get(uid, {})
+    game_label = GAME_LABELS.get(inv["game"], inv["game"])
+
+    await callback.message.edit_text(f"❌ Siz <b>{game_label}</b> o'yini taklifini rad etdingiz.", parse_mode=ParseMode.HTML)
+    await callback.answer("Rad etildi")
+
+    try:
+        await callback.bot.send_message(
+            chat_id=int(inv["from_id"]),
+            text=f"❌ <b>{target.get('name', 'Talaba')}</b> sizning <b>{game_label}</b> taklifingizni rad etdi.",
+            parse_mode=ParseMode.HTML,
+        )
+    except Exception:
+        pass
+
+
 @router.message(F.text == "🔄 Guruhni o'zgartirish")
 async def change_group(message: Message):
     touch_user(message.from_user.id, message.from_user.full_name, message.from_user.username or "")
@@ -451,7 +595,7 @@ async def show_leaderboard(message: Message):
 @router.message(Command("stats"))
 async def cmd_stats(message: Message):
     touch_user(message.from_user.id, message.from_user.full_name, message.from_user.username or "")
-    cleanup_stale_matches()
+    cleanup_stale()
 
     now_ts = int(time.time())
     users = list(DB["users"].values())
@@ -494,7 +638,7 @@ async def handle_health(request: web.Request) -> web.Response:
 
 
 async def api_state(request: web.Request) -> web.Response:
-    cleanup_stale_matches()
+    cleanup_stale()
     uid = request.query.get("user_id", "").strip()
     name = request.query.get("name", "").strip()
     username = request.query.get("username", "").strip()
@@ -536,11 +680,23 @@ async def api_state(request: web.Request) -> web.Response:
     if me and me.get("active_match"):
         active_match_obj = DB["matches"].get(me["active_match"])
 
+    incoming_invites = []
+    outgoing_invites = []
+    if uid:
+        for inv in DB["invites"].values():
+            if inv.get("status") == "pending":
+                if inv["to_id"] == uid:
+                    incoming_invites.append(inv)
+                elif inv["from_id"] == uid:
+                    outgoing_invites.append(inv)
+
     return web.json_response(
         {
             "me": me,
             "players": players,
             "active_match": active_match_obj,
+            "incoming_invites": incoming_invites,
+            "outgoing_invites": outgoing_invites,
             "leaderboards": {
                 "elo": [
                     {"name": u["name"], "group": u.get("group") or "—", "score": u.get("elo", 1000), "w": u.get("wins", 0), "l": u.get("losses", 0)}
@@ -560,7 +716,7 @@ async def api_state(request: web.Request) -> web.Response:
 
 
 async def api_invite(request: web.Request) -> web.Response:
-    cleanup_stale_matches()
+    cleanup_stale()
     data = await request.json()
     from_id = str(data.get("from_id", ""))
     to_id = str(data.get("to_id", ""))
@@ -587,53 +743,49 @@ async def api_invite(request: web.Request) -> web.Response:
             status=409,
         )
 
-    init_state = None
-    if game == "uno":
-        init_state = build_uno_initial_state()
-    elif game == "battleship":
-        init_state = build_battleship_initial_state()
+    for inv in DB["invites"].values():
+        if inv.get("status") == "pending" and inv["from_id"] == from_id and inv["to_id"] == to_id:
+            return web.json_response(
+                {"ok": False, "error": f"{target['name']} ga allaqachon taklif yuborilgan, javobini kuting."},
+                status=409,
+            )
 
-    match_id = uuid.uuid4().hex[:10]
-    ts = int(time.time())
-    match = {
-        "id": match_id,
+    inv_id = uuid.uuid4().hex[:10]
+    game_label = GAME_LABELS.get(game, game)
+    invite = {
+        "id": inv_id,
+        "from_id": from_id,
+        "from_name": sender["name"],
+        "from_elo": sender.get("elo", 1000),
+        "to_id": to_id,
+        "to_name": target["name"],
         "game": game,
-        "white": int(from_id),
-        "black": int(to_id),
-        "white_name": sender["name"],
-        "black_name": target["name"],
-        "turn": "white",
-        "board": None,
-        "state": init_state,
-        "last_move": None,
-        "status": "active",
-        "winner": None,
-        "created_at": ts,
-        "updated_at": ts,
+        "game_label": game_label,
+        "status": "pending",
+        "created_at": int(time.time()),
     }
-    DB["matches"][match_id] = match
-    sender["active_match"] = match_id
-    target["active_match"] = match_id
+    DB["invites"][inv_id] = invite
     save_data(DB)
 
     bot: Bot = request.app["bot"]
-    game_label = GAME_LABELS.get(game, game)
     try:
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
                 [
-                    InlineKeyboardButton(
-                        text=f"🎮 O'yinga kirish ({game_label})",
-                        web_app=WebAppInfo(url=WEBAPP_URL),
-                    )
-                ]
+                    InlineKeyboardButton(text="✅ Qabul qilish", callback_data=f"inv_accept:{inv_id}"),
+                    InlineKeyboardButton(text="❌ Rad etish", callback_data=f"inv_decline:{inv_id}"),
+                ],
+                [
+                    InlineKeyboardButton(text="🎮 Mini-ilovani ochish", web_app=WebAppInfo(url=WEBAPP_URL))
+                ],
             ]
         )
         await bot.send_message(
             chat_id=int(to_id),
             text=(
                 f"⚔️ <b>Yangi o'yin taklifi!</b>\n\n"
-                f"👤 <b>{sender['name']}</b> ({sender['elo']} Elo) sizni <b>{game_label}</b> o'yiniga chaqirdi!"
+                f"👤 <b>{sender['name']}</b> ({sender['elo']} Elo) sizni <b>{game_label}</b> o'yiniga chaqirdi.\n"
+                f"O'yinni boshlash uchun taklifni qabul qiling:"
             ),
             reply_markup=kb,
             parse_mode=ParseMode.HTML,
@@ -641,7 +793,79 @@ async def api_invite(request: web.Request) -> web.Response:
     except Exception as e:
         logger.warning(f"Raqibga xabar yuborilmadi: {e}")
 
-    return web.json_response({"ok": True, "match": match})
+    return web.json_response({"ok": True, "invite": invite})
+
+
+async def api_invite_respond(request: web.Request) -> web.Response:
+    """Mini-ilova ichidan taklifni qabul qilish, rad etish yoki bekor qilish."""
+    cleanup_stale()
+    data = await request.json()
+    inv_id = data.get("invite_id")
+    user_id = str(data.get("user_id", ""))
+    action = data.get("action")  # accept | decline | cancel
+
+    inv = DB["invites"].get(inv_id)
+    if not inv or inv.get("status") != "pending":
+        return web.json_response({"ok": False, "error": "Taklif muddati tugagan yoki topilmadi"}, status=400)
+
+    bot: Bot = request.app["bot"]
+    game_label = inv.get("game_label", inv["game"])
+
+    if action == "cancel":
+        if inv["from_id"] != user_id:
+            return web.json_response({"ok": False, "error": "Ruxsat yo'q"}, status=403)
+        inv["status"] = "cancelled"
+        save_data(DB)
+        return web.json_response({"ok": True})
+
+    if inv["to_id"] != user_id:
+        return web.json_response({"ok": False, "error": "Bu taklif siz uchun emas"}, status=403)
+
+    if action == "decline":
+        inv["status"] = "declined"
+        save_data(DB)
+        try:
+            await bot.send_message(
+                chat_id=int(inv["from_id"]),
+                text=f"❌ <b>{inv['to_name']}</b> sizning <b>{game_label}</b> taklifingizni rad etdi.",
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception:
+            pass
+        return web.json_response({"ok": True})
+
+    if action == "accept":
+        sender = DB["users"].get(inv["from_id"])
+        target = DB["users"].get(user_id)
+        if not sender or not target:
+            return web.json_response({"ok": False, "error": "O'yinchi topilmadi"}, status=400)
+        if sender.get("active_match") or target.get("active_match"):
+            inv["status"] = "cancelled"
+            save_data(DB)
+            return web.json_response({"ok": False, "error": "O'yinchilardan biri hozir band!"}, status=409)
+
+        inv["status"] = "accepted"
+        match = start_accepted_match(inv["from_id"], user_id, inv["game"])
+        try:
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text=f"🎮 O'yinga kirish ({game_label})", web_app=WebAppInfo(url=WEBAPP_URL))]
+                ]
+            )
+            await bot.send_message(
+                chat_id=int(inv["from_id"]),
+                text=(
+                    f"✅ <b>{target['name']}</b> taklifingizni qabul qildi!\n"
+                    f"🎮 <b>{game_label}</b> o'yini boshlandi — sizning yurishingiz!"
+                ),
+                reply_markup=kb,
+                parse_mode=ParseMode.HTML,
+            )
+        except Exception:
+            pass
+        return web.json_response({"ok": True, "match": match})
+
+    return web.json_response({"ok": False, "error": "Noto'g'ri amal"}, status=400)
 
 
 async def api_move(request: web.Request) -> web.Response:
@@ -667,12 +891,70 @@ async def api_move(request: web.Request) -> web.Response:
         match["state"] = game_state
     match["turn"] = next_turn
     match["last_move"] = last_move
+    match["draw_offer"] = None
     match["updated_at"] = int(time.time())
     if str(user_id) in DB["users"]:
         DB["users"][str(user_id)]["last_active"] = int(time.time())
     save_data(DB)
 
     return web.json_response({"ok": True, "match": match})
+
+
+async def api_draw(request: web.Request) -> web.Response:
+    """Barcha 1v1 o'yinlar uchun durang taklif qilish, qabul qilish, rad etish yoki bekor qilish."""
+    data = await request.json()
+    match_id = data.get("match_id")
+    user_id = int(data.get("user_id", 0))
+    action = data.get("action")  # offer | accept | decline | cancel
+
+    match = DB["matches"].get(match_id)
+    if not match or match.get("status") != "active":
+        return web.json_response({"ok": False, "error": "O'yin faol emas"}, status=400)
+
+    if user_id == match["white"]:
+        side = "white"
+    elif user_id == match["black"]:
+        side = "black"
+    else:
+        return web.json_response({"ok": False, "error": "Siz bu o'yin ishtirokchisi emassiz"}, status=403)
+
+    opp_side = "black" if side == "white" else "white"
+    current_offer = match.get("draw_offer")
+
+    if action == "offer":
+        if current_offer == side:
+            return web.json_response({"ok": False, "error": "Durang taklifi allaqachon yuborilgan"}, status=409)
+        if current_offer == opp_side:
+            updated = apply_match_result(match, "draw")
+            return web.json_response({"ok": True, "match": updated, "accepted": True})
+        match["draw_offer"] = side
+        match["updated_at"] = int(time.time())
+        save_data(DB)
+        return web.json_response({"ok": True, "match": match})
+
+    if action == "cancel":
+        if current_offer != side:
+            return web.json_response({"ok": False, "error": "Bekor qilinadigan taklif yo'q"}, status=400)
+        match["draw_offer"] = None
+        match["updated_at"] = int(time.time())
+        save_data(DB)
+        return web.json_response({"ok": True, "match": match})
+
+    if action == "decline":
+        if current_offer != opp_side:
+            return web.json_response({"ok": False, "error": "Faol durang taklifi topilmadi"}, status=400)
+        match["draw_offer"] = None
+        match["updated_at"] = int(time.time())
+        save_data(DB)
+        return web.json_response({"ok": True, "match": match})
+
+    if action == "accept":
+        if current_offer != opp_side:
+            return web.json_response({"ok": False, "error": "Faol durang taklifi topilmadi"}, status=400)
+        updated = apply_match_result(match, "draw")
+        return web.json_response({"ok": True, "match": updated, "accepted": True})
+
+    return web.json_response({"ok": False, "error": "Noto'g'ri amal"}, status=400)
 
 
 async def api_finish(request: web.Request) -> web.Response:
@@ -691,7 +973,6 @@ async def api_finish(request: web.Request) -> web.Response:
 
 
 async def api_solo_score(request: web.Request) -> web.Response:
-    """2048 va Sapyor o'yinlari natijalarini kunlik/haftalik reytingga qo'shish."""
     data = await request.json()
     uid = str(data.get("user_id", ""))
     pts = max(0, min(50, int(data.get("points", 0))))
@@ -731,7 +1012,9 @@ async def main():
     app.router.add_get("/health", handle_health)
     app.router.add_get("/api/state", api_state)
     app.router.add_post("/api/invite", api_invite)
+    app.router.add_post("/api/invite_respond", api_invite_respond)
     app.router.add_post("/api/move", api_move)
+    app.router.add_post("/api/draw", api_draw)
     app.router.add_post("/api/finish", api_finish)
     app.router.add_post("/api/solo_score", api_solo_score)
 
